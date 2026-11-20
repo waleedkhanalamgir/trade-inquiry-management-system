@@ -1,0 +1,116 @@
+.assign-multi-wrap {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--card);
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.02);
+}
+
+.assign-multi-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    background: linear-gradient(180deg, rgba(248,250,252,1) 0%, rgba(255,255,255,1) 100%);
+    border-bottom: 1px solid var(--border);
+    gap: 10px;
+}
+
+.assign-multi-header .title {
+    font-weight: 600;
+    font-size: 0.95rem;
+}
+
+.assign-multi-header .subtitle {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+.assign-multi-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.assign-multi-actions button {
+    border: 1px solid var(--border);
+    background: #fff;
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 0.82rem;
+    cursor: pointer;
+}
+
+.assign-multi-actions button:hover {
+    background: #f8fafc;
+}
+
+.assign-multi-search {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.assign-multi-search input {
+    flex: 1;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 12px;
+    font-size: 0.9rem;
+}
+
+.assign-multi-list {
+    max-height: 320px;
+    overflow: auto;
+    padding: 6px 0;
+}
+
+.assign-multi-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+.assign-multi-item:hover {
+    background: #f8fafc;
+}
+
+.assign-multi-item input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--primary);
+}
+
+.assign-multi-item .user-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.assign-multi-item .user-name {
+    font-weight: 500;
+}
+
+.assign-multi-item .user-meta {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+}
+
+.assign-multi-item.is-selected {
+    background: rgba(59, 130, 246, 0.06);
+}
+
+.assign-multi-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-top: 1px solid var(--border);
+    background: #fff;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+}

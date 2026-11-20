@@ -1,0 +1,15 @@
+.DS_Store
+._*
+
+/config/db.php
+/config/ai.php
+
+/uploads/attachments/*
+!/uploads/attachments/.gitkeep
+/uploads/slips/*
+!/uploads/slips/.gitkeep
+/uploads/supplier_quotes/*
+
+*.log
+/cj.txt
+/cj3

@@ -1,0 +1,5 @@
+# Uploaded files are documents/images only - never execute scripts from here
+<FilesMatch "\.(php|phtml|php\d?)$">
+    Require all denied
+</FilesMatch>
+Options -Indexes

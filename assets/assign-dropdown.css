@@ -1,0 +1,142 @@
+.assign-dd {
+    position: relative;
+    width: 100%;
+}
+
+.assign-dd-toggle {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    border: 1px solid var(--border);
+    background: #fff;
+    border-radius: 10px;
+    padding: 10px 14px;
+    cursor: pointer;
+    text-align: left;
+    font-size: 0.95rem;
+}
+
+.assign-dd-toggle:hover {
+    background: #f8fafc;
+}
+
+.assign-dd-toggle .text {
+    color: var(--text);
+}
+
+.assign-dd-toggle .placeholder {
+    color: var(--text-muted);
+}
+
+.assign-dd-menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    right: 0;
+    z-index: 10000;
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: 0 20px 40px -24px rgba(15, 23, 42, 0.9);
+    overflow: hidden;
+    display: none;
+}
+
+.assign-dd.open .assign-dd-menu {
+    display: block;
+}
+
+.assign-dd-search {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+}
+
+.assign-dd-search input {
+    flex: 1;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 12px;
+    font-size: 0.9rem;
+}
+
+.assign-dd-list {
+    max-height: 280px;
+    overflow: auto;
+    padding: 6px 0;
+}
+
+.assign-dd-item {
+    display: grid;
+    grid-template-columns: 16px 1fr auto;
+    align-items: center;
+    column-gap: 10px;
+    padding: 7px 16px;
+    cursor: pointer;
+}
+
+.assign-dd-item:hover {
+    background: #f8fafc;
+}
+
+.assign-dd-item input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--primary);
+    flex-shrink: 0;
+}
+
+.assign-dd-item .info {
+    display: contents;
+}
+
+.assign-dd-item .name {
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.assign-dd-item .role {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    white-space: nowrap;
+}
+
+.assign-dd-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 16px;
+    border-top: 1px solid var(--border);
+    background: #fff;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+}
+
+.assign-dd-actions {
+    display: flex;
+    gap: 10px;
+}
+
+.assign-dd-actions button {
+    border: none;
+    background: transparent;
+    color: var(--primary);
+    font-weight: 500;
+    cursor: pointer;
+    padding: 0;
+}
+
+.assign-dd {
+    position: relative;
+    z-index: 100;
+}
+
+.assign-dd-menu {
+    z-index: 9999;
+}
