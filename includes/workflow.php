@@ -726,7 +726,7 @@ function authorised_price_warning(array $inquiry, float $total, string $currency
     }
     $delta = $total - (float)$authorized;
     if ($delta > 0.005) {
-        return 'Total is ' . money($delta) . ' ' . strtoupper($currency) . ' above the authorised price of ' . money($authorized) . '. Get the authorised price raised before sending.';
+        return 'Total is ' . money($delta) . ' ' . strtoupper($currency) . ' above the authorised price of ' . money($authorized) . ' ' . strtoupper($currency) . '. Get the authorised price raised before sending.';
     }
     return null;
 }

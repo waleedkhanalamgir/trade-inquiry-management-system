@@ -75,34 +75,34 @@ $currencySymbol = $costing['currency'];
         <div class="form-grid">
             <div class="field">
                 <label>Unit Rate</label>
-                <div><?= money($costing['unit_rate']) ?></div>
+                <div><?= h($costing['currency']) ?> <?= money($costing['unit_rate']) ?></div>
             </div>
         </div>
         <h3 style="margin:16px 0 8px; font-size:0.9rem; color:var(--text-muted);">Other Costing (OC)</h3>
         <div class="form-grid">
             <div class="field">
                 <label>Duties & Taxes</label>
-                <div><?= money($costing['duties_taxes']) ?></div>
+                <div><?= h($costing['currency']) ?> <?= money($costing['duties_taxes']) ?></div>
             </div>
             <div class="field">
                 <label>Freight-Imp</label>
-                <div><?= money($costing['freight_imp']) ?></div>
+                <div><?= h($costing['currency']) ?> <?= money($costing['freight_imp']) ?></div>
             </div>
             <div class="field">
                 <label>Freight-Loc</label>
-                <div><?= money($costing['freight_loc']) ?></div>
+                <div><?= h($costing['currency']) ?> <?= money($costing['freight_loc']) ?></div>
             </div>
             <div class="field">
                 <label>Clrng Chrg</label>
-                <div><?= money($costing['clrng_chrg']) ?></div>
+                <div><?= h($costing['currency']) ?> <?= money($costing['clrng_chrg']) ?></div>
             </div>
             <div class="field">
                 <label>Oth/Misc.</label>
-                <div><?= money($costing['oth_misc']) ?></div>
+                <div><?= h($costing['currency']) ?> <?= money($costing['oth_misc']) ?></div>
             </div>
             <div class="field">
                 <label>Esc. Fact.</label>
-                <div><?= money($costing['esc_fact']) ?></div>
+                <div><?= h($costing['currency']) ?> <?= money($costing['esc_fact']) ?></div>
             </div>
         </div>
     </div>

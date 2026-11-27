@@ -5,7 +5,7 @@ require_can('supplier_quotes_manage');
 
 $me     = current_user();
 $errors = [];
-$maxAttachmentBytes = 10 * 1024 * 1024;
+$maxAttachmentBytes = MAX_ATTACHMENT_BYTES;
 $attachmentExt = ['jpg', 'jpeg', 'png', 'gif', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'zip', 'msg'];
 $priceBasisOptions = ['EXW', 'FOB', 'CIF'];
 

@@ -1,4 +1,7 @@
 <?php
+define('APP_TIMEZONE', 'Asia/Karachi');
+date_default_timezone_set(APP_TIMEZONE);
+
 // Always stack an explicit output buffer on top of the implicit php.ini one.
 // header.php prints before the POST logic, and large logged-in pages overflow
 // the default 4096-byte buffers, which flushes output to the SAPI and makes
@@ -43,6 +46,12 @@ if ($mysqli->connect_error) {
     die('Database connection failed: ' . $mysqli->connect_error);
 }
 $mysqli->set_charset('utf8mb4');
+
+try {
+    $mysqli->query("SET time_zone = '" . date('P') . "'");
+} catch (mysqli_sql_exception $e) {
+    error_log('Could not set MySQL time zone: ' . $e->getMessage());
+}
 
 // Self-heal: app_settings must always exist for the Base URL / Email (SMTP)
 // settings pages to work. Older databases created before this table was

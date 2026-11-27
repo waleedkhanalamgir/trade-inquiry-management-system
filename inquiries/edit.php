@@ -66,7 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $attachmentPath = $inquiry['attachment_path'];
     $removals = posted_removals();
-    $uploaded = attachments_upload(posted_files('attachment'), 'attachments', INQUIRY_ATTACHMENT_EXTS, 5242880, attachments_kept_count($mysqli, 'attachment', $id, $removals));
+    $uploaded = attachments_upload(posted_files('attachment'), 'attachments', INQUIRY_ATTACHMENT_EXTS, MAX_ATTACHMENT_BYTES, attachments_kept_count($mysqli, 'attachment', $id, $removals));
     $errors = array_merge($errors, $uploaded['errors']);
 
     if (empty($errors)) {

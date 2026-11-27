@@ -1835,3 +1835,77 @@ body.modal-open { overflow: hidden; }
 .mf-chip small { flex: none; }
 .mf-x { flex: none; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; font-size: 1.1rem; line-height: 1; cursor: pointer; }
 .mf-x:hover { background: rgba(220,38,38,0.14); color: #dc2626; }
+
+/* ============ Report filters (reports/index.php) ============ */
+.report-filters .rf-row {
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end;
+}
+.report-filters .rf-field { display: flex; flex-direction: column; flex: 0 0 auto; }
+.report-filters .rf-report { width: 180px; }
+.report-filters .rf-field input[type=date] { width: 150px; }
+.report-filters label {
+    margin: 0 0 6px; font-size: 0.8125rem; font-weight: 600; color: var(--text-secondary);
+}
+.report-filters select,
+.report-filters input[type=date] {
+    height: 38px; padding: 0 0.75rem; font-size: 0.9rem;
+    border: 1px solid var(--border-color); border-radius: var(--radius-sm);
+}
+.report-filters .rf-range { width: 160px; }
+.report-filters .rf-actions { display: flex; gap: 8px; margin-left: auto; }
+.report-filters .rf-actions .btn { margin: 0; height: 38px; white-space: nowrap; }
+@media (max-width: 640px) {
+    .report-filters .rf-field, .report-filters .rf-report,
+    .report-filters .rf-field input[type=date],
+    .report-filters .rf-range { width: 100%; }
+    .report-filters .rf-actions { margin-left: 0; width: 100%; }
+    .report-filters .rf-actions .btn { flex: 1; justify-content: center; }
+}
+
+/* Dashboard live countdown */
+.dl-countdown {
+    margin-top: 4px; font-size: 0.8rem; font-weight: 600;
+    font-variant-numeric: tabular-nums; color: var(--text-secondary);
+}
+.dl-countdown.is-over { color: var(--red); }
+
+/* Dashboard header live clock */
+.dash-hero .hero-clock {
+    display: block; margin-top: 2px; font-size: 1.35rem; font-weight: 700;
+    font-variant-numeric: tabular-nums; letter-spacing: 0.02em;
+}
+
+/* ============ Employee progress (reports) ============ */
+.emp-bar { height: 8px; border-radius: 999px; background: var(--surface-alt); overflow: hidden; margin-bottom: 2px; }
+.emp-bar span { display: block; height: 100%; background: var(--primary); border-radius: inherit; }
+.emp-bar-lg { height: 14px; margin: 8px 0 6px; }
+.emp-progress-head { display: flex; justify-content: space-between; align-items: baseline; }
+.emp-progress-head span { font-size: 1.25rem; font-weight: 700; color: var(--primary); }
+.emp-stats {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 12px; margin-bottom: 1rem;
+}
+.emp-stat {
+    background: var(--surface-card); border: 1px solid var(--border-color);
+    border-left: 4px solid var(--border-color); border-radius: var(--radius-sm); padding: 12px 14px;
+}
+.emp-stat span { display: block; font-size: 0.78rem; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; }
+.emp-stat strong { display: block; font-size: 1.6rem; margin-top: 4px; color: var(--text-primary); }
+.emp-stat.is-indigo { border-left-color: #6366f1; }
+.emp-stat.is-blue   { border-left-color: #3b82f6; }
+.emp-stat.is-green  { border-left-color: #10b981; }
+.emp-stat.is-grey   { border-left-color: #94a3b8; }
+.emp-stat.is-red    { border-left-color: var(--red); }
+.emp-stat.is-red strong { color: var(--red); }
+.emp-activity { list-style: none; margin: 0; padding: 0; }
+.emp-activity li { padding: 10px 0; border-bottom: 1px solid var(--border-color); line-height: 1.9; }
+.emp-activity li:last-child { border-bottom: 0; }
+.emp-activity-time { display: inline-block; min-width: 130px; font-size: 0.82rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.emp-stat.is-orange { border-left-color: #f97316; }
+.status-pill.status-not-completed { background-color: #ffedd5; color: #c2410c; }
+.report-filters .rf-search { width: 200px; }
+.report-filters input[type=text] {
+    height: 38px; padding: 0 0.75rem; font-size: 0.9rem;
+    border: 1px solid var(--border-color); border-radius: var(--radius-sm);
+}
+@media (max-width: 640px) { .report-filters .rf-search { width: 100%; } }

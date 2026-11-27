@@ -350,7 +350,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $sqUpd->bind_param('dssii', $apPrice, $apCur, $apMsg, $quoteId, $id);
                 $sqUpd->execute();
                 $apRemovals = posted_removals();
-                $apUpload = attachments_upload(posted_files('use_admin_attachment'), 'supplier_quotes', ['jpg', 'jpeg', 'png', 'gif', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'zip', 'msg'], 10 * 1024 * 1024, attachments_kept_count($mysqli, 'supplier_quote_admin', $quoteId, $apRemovals));
+                $apUpload = attachments_upload(posted_files('use_admin_attachment'), 'supplier_quotes', ['jpg', 'jpeg', 'png', 'gif', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'zip', 'msg'], MAX_ATTACHMENT_BYTES, attachments_kept_count($mysqli, 'supplier_quote_admin', $quoteId, $apRemovals));
                 if ($apUpload['errors']) {
                     $fileError = 'The files were not attached: ' . implode(' ', $apUpload['errors']);
                 } else {
@@ -395,7 +395,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $ctn  = trim($_POST['courier_tracking_number'] ?? '');
         $cn   = trim($_POST['courier_name'] ?? '');
         $slipRemovals = posted_removals();
-        $slips = attachments_upload(posted_files('courier_slip'), 'slips', ['jpg','jpeg','png','gif','pdf','tiff'], 5242880, attachments_kept_count($mysqli, 'slip', $id, $slipRemovals));
+        $slips = attachments_upload(posted_files('courier_slip'), 'slips', ['jpg','jpeg','png','gif','pdf','tiff'], MAX_ATTACHMENT_BYTES, attachments_kept_count($mysqli, 'slip', $id, $slipRemovals));
         if ($slips['errors']) { flash_set('Slip upload failed: ' . implode(' ', $slips['errors']), 'error'); header('Location: ' . APP_URL . '/inquiries/view.php?id=' . $id); exit; }
         $stmt = $mysqli->prepare("UPDATE inquiries SET courier_tracking_number=?, courier_name=? WHERE id=?");
         $stmt->bind_param('ssi', $ctn, $cn, $id);
@@ -636,7 +636,7 @@ $itemOptionsStmt->bind_param('i', $id);
 $itemOptionsStmt->execute();
 $quoteItemOptions = $itemOptionsStmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $sqStmt = $mysqli->prepare(
-    "SELECT sq.id AS quote_id, sq.inquiry_item_id, sq.quoted_price, sq.currency,
+    "SELECT sq.id AS quote_id, sq.inquiry_item_id, sq.quoted_price, sq.currency, sq.price_basis,
             sq.unit AS quote_unit, sq.is_awarded, sq.attachment_path, sq.item_name AS quote_item_name,
             sq.technical_compliance, sq.notes, sq.admin_price, sq.admin_attachment_path, sq.admin_price_currency, sq.admin_message,
             COALESCE(s.name, sq.supplier_name) AS supplier_display_name,
@@ -1567,15 +1567,15 @@ $stageOrder = inquiry_stage_order();
                         <?php else: ?>
                             <div class="grid-details">
                                 <div class="detail-item"><span class="d-label">Unit Rate</span><span class="d-val"><?= h($costing['currency']) ?> <?= h(money((float)$costing['unit_rate'])) ?></span></div>
-                                <div class="detail-item"><span class="d-label">Duties & Taxes</span><span class="d-val"><?= h(money((float)$costing['duties_taxes'])) ?></span></div>
-                                <div class="detail-item"><span class="d-label">Freight-Imp</span><span class="d-val"><?= h(money((float)$costing['freight_imp'])) ?></span></div>
-                                <div class="detail-item"><span class="d-label">Freight-Loc</span><span class="d-val"><?= h(money((float)$costing['freight_loc'])) ?></span></div>
-                                <div class="detail-item"><span class="d-label">Clrng Chrg</span><span class="d-val"><?= h(money((float)$costing['clrng_chrg'])) ?></span></div>
-                                <div class="detail-item"><span class="d-label">Oth/Misc.</span><span class="d-val"><?= h(money((float)$costing['oth_misc'])) ?></span></div>
-                                <div class="detail-item"><span class="d-label">Esc. Fact.</span><span class="d-val"><?= h(money((float)$costing['esc_fact'])) ?></span></div>
-                                <div class="detail-item"><span class="d-label">Total Cost (TC)</span><span class="d-val"><strong><?= h(money((float)$costing['total_cost'])) ?></strong></span></div>
+                                <div class="detail-item"><span class="d-label">Duties & Taxes</span><span class="d-val"><?= h($costing['currency']) ?> <?= h(money((float)$costing['duties_taxes'])) ?></span></div>
+                                <div class="detail-item"><span class="d-label">Freight-Imp</span><span class="d-val"><?= h($costing['currency']) ?> <?= h(money((float)$costing['freight_imp'])) ?></span></div>
+                                <div class="detail-item"><span class="d-label">Freight-Loc</span><span class="d-val"><?= h($costing['currency']) ?> <?= h(money((float)$costing['freight_loc'])) ?></span></div>
+                                <div class="detail-item"><span class="d-label">Clrng Chrg</span><span class="d-val"><?= h($costing['currency']) ?> <?= h(money((float)$costing['clrng_chrg'])) ?></span></div>
+                                <div class="detail-item"><span class="d-label">Oth/Misc.</span><span class="d-val"><?= h($costing['currency']) ?> <?= h(money((float)$costing['oth_misc'])) ?></span></div>
+                                <div class="detail-item"><span class="d-label">Esc. Fact.</span><span class="d-val"><?= h($costing['currency']) ?> <?= h(money((float)$costing['esc_fact'])) ?></span></div>
+                                <div class="detail-item"><span class="d-label">Total Cost (TC)</span><span class="d-val"><strong><?= h($costing['currency']) ?> <?= h(money((float)$costing['total_cost'])) ?></strong></span></div>
                                 <div class="detail-item"><span class="d-label">OC/Unit Rate</span><span class="d-val"><?= number_format((float)$costing['oc_unit_rate_percent'], 2) ?>%</span></div>
-                                <div class="detail-item"><span class="d-label">ROI</span><span class="d-val"><?= h(money((float)$costing['roi'])) ?></span></div>
+                                <div class="detail-item"><span class="d-label">ROI</span><span class="d-val"><?= h($costing['currency']) ?> <?= h(money((float)$costing['roi'])) ?></span></div>
                                 <div class="detail-item"><span class="d-label">ROI/TC</span><span class="d-val"><?= number_format((float)$costing['roi_tc_percent'], 2) ?>%</span></div>
                                 <div class="detail-item"><span class="d-label">Factor</span><span class="d-val"><strong><?= number_format((float)$costing['factor'], 2) ?></strong></span></div>
                             </div>

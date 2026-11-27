@@ -90,10 +90,10 @@ $rows = $dataStmt->get_result();
             </td>
             <?php if ($canSeeCustomer): ?><td><?= h(customer_label($r['customer_name'] ?? null)) ?></td><?php endif; ?>
             <td><?= h($r['currency']) ?></td>
-            <td class="text-nowrap"><?= money($r['unit_rate']) ?></td>
-            <td class="text-nowrap"><?= money($r['total_cost']) ?></td>
+            <td class="text-nowrap"><?= h($r['currency']) ?> <?= money($r['unit_rate']) ?></td>
+            <td class="text-nowrap"><?= h($r['currency']) ?> <?= money($r['total_cost']) ?></td>
             <td class="text-nowrap">
-                <?= money($r['roi']) ?>
+                <?= h($r['currency']) ?> <?= money($r['roi']) ?>
                 <small class="text-muted">(<?= number_format((float)$r['roi_tc_percent'], 2) ?>%)</small>
             </td>
             <td class="text-nowrap text-right"><strong><?= number_format((float)$r['factor'], 2) ?></strong></td>

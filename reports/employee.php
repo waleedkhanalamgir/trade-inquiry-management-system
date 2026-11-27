@@ -1,0 +1,206 @@
+<?php
+$pageTitle = 'Employee Progress';
+
+require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/_employee_lib.php';
+require_can('reports_view');
+
+$me = current_user();
+$empId = (int)($_GET['id'] ?? 0);
+// Staff may only open their own progress page; admins can open anyone's.
+if (!can('inquiry_view_all')) $empId = (int)$me['id'];
+
+$uStmt = $mysqli->prepare("SELECT id, name, role, email FROM users WHERE id = ?");
+$uStmt->bind_param('i', $empId);
+$uStmt->execute();
+$emp = $uStmt->get_result()->fetch_assoc();
+if (!$emp) {
+    flash_set('Employee not found.');
+    header('Location: ' . APP_URL . '/reports/index.php?dimension=employee');
+    exit;
+}
+
+/* Period: defaults to this month, same as the Employee-wise report. */
+$from = $_GET['from'] ?? null;
+$to   = $_GET['to'] ?? null;
+if ($from === null && $to === null) { $from = date('Y-m-01'); $to = date('Y-m-d'); }
+$from = (string)$from; $to = (string)$to;
+if ($from !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) $from = '';
+if ($to !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) $to = '';
+if ($from !== '' && $to !== '' && $from > $to) [$from, $to] = [$to, $from];
+
+$scopeWhere = inquiry_scope($mysqli);
+$pairs = emp_pairs_sql();
+
+function emp_run(mysqli $mysqli, string $sql, string $types, array $params): mysqli_result {
+    $st = $mysqli->prepare($sql);
+    if ($types !== '') $st->bind_param($types, ...$params);
+    $st->execute();
+    return $st->get_result();
+}
+
+/* ── Summary counts ─────────────────────────────────────────── */
+$t = 'i'; $pr = [$empId];
+$pw = emp_period_where('p.assigned_at', $from, $to, $t, $pr);
+$stats = emp_run($mysqli,
+    "SELECT " . emp_count_columns() . "
+       FROM $pairs p JOIN inquiries i ON i.id = p.inquiry_id
+      WHERE p.user_id = ? AND ($scopeWhere) $pw", $t, $pr)->fetch_assoc();
+
+$t = 'i'; $pr = [$empId];
+$qw = emp_period_where('sq.quoted_at', $from, $to, $t, $pr);
+$quoteCount = (int)emp_run($mysqli, "SELECT COUNT(*) c FROM supplier_quotations sq WHERE sq.quoted_by = ? $qw", $t, $pr)->fetch_assoc()['c'];
+
+/* ── Inquiries assigned in the period ───────────────────────── */
+$t = 'ii'; $pr = [$empId, $empId];
+$pw = emp_period_where('p.assigned_at', $from, $to, $t, $pr);
+$inqRows = emp_run($mysqli,
+    "SELECT i.id, i.inquiry_title, i.status, i.closing_date,
+            COALESCE(NULLIF(i.tender_reference_no, ''), i.system_ref_no) AS ref_no,
+            p.assigned_at,
+            (SELECT COUNT(*) FROM supplier_quotations sq WHERE sq.inquiry_id = i.id AND sq.quoted_by = ?) AS my_quotes,
+            (SELECT MAX(l.changed_at) FROM inquiry_status_log l WHERE l.inquiry_id = i.id) AS last_update
+       FROM $pairs p JOIN inquiries i ON i.id = p.inquiry_id
+      WHERE p.user_id = ? AND ($scopeWhere) $pw
+      ORDER BY (i.status IN ('Completed','Cancelled','Not Completed by user')),
+               (i.closing_date IS NULL), i.closing_date ASC", $t, $pr)->fetch_all(MYSQLI_ASSOC);
+
+/* ── Recent activity: status changes this employee made ─────── */
+$t = 'i'; $pr = [$empId];
+$lw = emp_period_where('l.changed_at', $from, $to, $t, $pr);
+$activity = emp_run($mysqli,
+    "SELECT l.changed_at, l.old_status, l.new_status, i.id AS inquiry_id, i.inquiry_title,
+            COALESCE(NULLIF(i.tender_reference_no, ''), i.system_ref_no) AS ref_no
+       FROM inquiry_status_log l JOIN inquiries i ON i.id = l.inquiry_id
+      WHERE l.changed_by = ? AND ($scopeWhere) $lw
+      ORDER BY l.changed_at DESC LIMIT 25", $t, $pr)->fetch_all(MYSQLI_ASSOC);
+
+$selfUrl = APP_URL . '/reports/employee.php';
+$backUrl = APP_URL . '/reports/index.php?dimension=employee&from=' . urlencode($from) . '&to=' . urlencode($to);
+
+require_once __DIR__ . '/../includes/header.php';
+?>
+
+<div class="page-header">
+    <div>
+        <h1 class="page-title"><?= h($emp['name']) ?></h1>
+        <p class="page-subtitle"><?= h(role_label($emp['role'])) ?> &middot; progress for
+            <?= $from !== '' ? h(date('d M Y', strtotime($from))) : 'all time' ?>
+            <?= $from !== '' || $to !== '' ? '&ndash; ' . ($to !== '' ? h(date('d M Y', strtotime($to))) : 'today') : '' ?></p>
+    </div>
+    <?php if (can('inquiry_view_all')): ?>
+        <a class="btn btn-outline" href="<?= h($backUrl) ?>">&larr; All employees</a>
+    <?php endif; ?>
+</div>
+
+<div class="card">
+    <form method="get" class="report-filters">
+        <input type="hidden" name="id" value="<?= (int)$empId ?>">
+        <div class="rf-row">
+            <div class="rf-field">
+                <label for="rf-from">From</label>
+                <input id="rf-from" type="date" name="from" value="<?= h($from) ?>">
+            </div>
+            <div class="rf-field">
+                <label for="rf-to">To</label>
+                <input id="rf-to" type="date" name="to" value="<?= h($to) ?>">
+            </div>
+            <?php
+            $presets = [
+                'This month'    => [date('Y-m-01'), date('Y-m-d')],
+                'Last month'    => [date('Y-m-01', strtotime('first day of last month')), date('Y-m-t', strtotime('last day of last month'))],
+                'Last 3 months' => [date('Y-m-d', strtotime('-3 months')), date('Y-m-d')],
+                'This year'     => [date('Y-01-01'), date('Y-m-d')],
+                'All time'      => ['', ''],
+            ];
+            $activePreset = '';
+            foreach ($presets as $pLabel => [$pFrom, $pTo]) {
+                if ($from === $pFrom && $to === $pTo) { $activePreset = $pLabel; break; }
+            }
+            ?>
+            <div class="rf-field rf-range">
+                <label for="rf-range">Quick range</label>
+                <select id="rf-range"
+                        onchange="var o=this.options[this.selectedIndex]; if(!o.dataset.custom){var f=this.form; f.from.value=o.dataset.from; f.to.value=o.dataset.to; f.submit();}">
+                    <?php if ($activePreset === ''): ?><option data-custom="1" selected>Custom</option><?php endif; ?>
+                    <?php foreach ($presets as $pLabel => [$pFrom, $pTo]): ?>
+                        <option data-from="<?= h($pFrom) ?>" data-to="<?= h($pTo) ?>" <?= $activePreset === $pLabel ? 'selected' : '' ?>><?= h($pLabel) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="rf-actions">
+                <button class="btn" type="submit">Apply</button>
+            </div>
+        </div>
+    </form>
+</div>
+
+<div class="emp-stats">
+    <div class="emp-stat"><span>Assigned</span><strong><?= (int)$stats['assigned'] ?></strong></div>
+    <div class="emp-stat is-indigo"><span>In progress</span><strong><?= (int)$stats['in_progress'] ?></strong></div>
+    <div class="emp-stat is-blue"><span>Priced</span><strong><?= (int)$stats['priced'] ?></strong></div>
+    <div class="emp-stat is-green"><span>Completed</span><strong><?= (int)$stats['completed'] ?></strong></div>
+    <div class="emp-stat is-grey"><span>Cancelled</span><strong><?= (int)$stats['cancelled'] ?></strong></div>
+    <div class="emp-stat is-orange"><span>Not Completed by User</span><strong><?= (int)$stats['not_completed'] ?></strong></div>
+    <div class="emp-stat is-red"><span>Overdue</span><strong><?= (int)$stats['overdue'] ?></strong></div>
+    <div class="emp-stat"><span>Supplier quotes added</span><strong><?= $quoteCount ?></strong></div>
+</div>
+
+<div class="card">
+    <div class="card-header"><h3 class="card-title">Inquiries (<?= count($inqRows) ?>)</h3></div>
+    <?php if (!$inqRows): ?>
+        <p class="text-muted" style="padding:12px 0;">No inquiries were assigned to <?= h($emp['name']) ?> in this period.</p>
+    <?php else: ?>
+    <div style="overflow-x:auto;">
+    <table>
+        <thead>
+            <tr>
+                <th>Title / Ref No.</th>
+                <th>Status</th>
+                <th>Assigned On</th>
+                <th>Closing Date</th>
+                <th>Quotes Added</th>
+                <th>Last Update</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+        <?php foreach ($inqRows as $r): $d = deadline_status($r['closing_date'], $r['status']); ?>
+            <tr>
+                <td><?= h($r['inquiry_title']) ?><br><small class="text-muted"><?= h($r['ref_no']) ?></small></td>
+                <td><span class="status-pill <?= status_class($r['status']) ?>"><?= h($r['status']) ?></span></td>
+                <td class="text-nowrap"><?= $r['assigned_at'] ? h(date('d M Y', strtotime($r['assigned_at']))) : '-' ?></td>
+                <td class="text-nowrap"><span class="<?= $d['class'] ?>"><?= $r['closing_date'] ? h(date('d M Y', strtotime($r['closing_date']))) : h($d['label']) ?></span></td>
+                <td><?= (int)$r['my_quotes'] ?></td>
+                <td class="text-nowrap"><?= $r['last_update'] ? h(date('d M Y H:i', strtotime($r['last_update']))) : '-' ?></td>
+                <td class="text-right"><a class="btn btn-sm btn-primary" href="<?= APP_URL ?>/inquiries/view.php?id=<?= (int)$r['id'] ?>">View</a></td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table>
+    </div>
+    <?php endif; ?>
+</div>
+
+<div class="card">
+    <div class="card-header"><h3 class="card-title">Recent activity</h3></div>
+    <?php if (!$activity): ?>
+        <p class="text-muted" style="padding:12px 0;">No status changes by <?= h($emp['name']) ?> in this period.</p>
+    <?php else: ?>
+    <ul class="emp-activity">
+        <?php foreach ($activity as $a): ?>
+            <li>
+                <span class="emp-activity-time"><?= h(date('d M Y H:i', strtotime($a['changed_at']))) ?></span>
+                <a href="<?= APP_URL ?>/inquiries/view.php?id=<?= (int)$a['inquiry_id'] ?>"><?= h($a['inquiry_title']) ?></a>
+                <small class="text-muted">(<?= h($a['ref_no']) ?>)</small>
+                &mdash;
+                <?php if ($a['old_status']): ?><span class="status-pill <?= status_class($a['old_status']) ?>"><?= h($a['old_status']) ?></span> &rarr;<?php endif; ?>
+                <span class="status-pill <?= status_class($a['new_status']) ?>"><?= h($a['new_status']) ?></span>
+            </li>
+        <?php endforeach; ?>
+    </ul>
+    <?php endif; ?>
+</div>
+
+<?php require_once __DIR__ . '/../includes/footer.php'; ?>

@@ -302,7 +302,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $quoteMode !== 'pdf') {
             if ($li['cost_price'] === null) continue;
             if (strtoupper((string)$li['cost_currency']) !== $currency) continue;  // not comparable
             if ($li['unit_price'] > 0 && $li['unit_price'] < $li['cost_price']) {
-                $losing[] = $li['item_name'] . ' (sold at ' . money($li['unit_price']) . ' against a cost of ' . money($li['cost_price']) . ')';
+                $losing[] = $li['item_name'] . ' (sold at ' . $currency . ' ' . money($li['unit_price']) . ' against a cost of ' . $currency . ' ' . money($li['cost_price']) . ')';
             }
         }
         if ($losing) {
@@ -754,7 +754,7 @@ $pdfCur = ($quoteMode === 'pdf' && $isPost) ? strtoupper(trim($_POST['currency']
             <div class="field field-full">
                 <label>Quotation PDF <span class="req">*</span></label>
                 <?= attachment_picker('quotation_pdf', 'application/pdf,.pdf', [], true) ?>
-                <span class="hint">PDF only. Up to 5 files, 5 MB each.</span>
+                <span class="hint">PDF only. Up to 5 files, 10 MB each.</span>
             </div>
             <div class="field">
                 <label>Quote Date <span class="req">*</span></label>

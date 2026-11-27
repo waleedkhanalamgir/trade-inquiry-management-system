@@ -366,13 +366,12 @@ $slug = strtolower(str_replace(' ', '-', $q['status']));
                                     <td><?= h($li['unit'] ?: '-') ?></td>
                                     <td><?= h($li['make'] ?: '-') ?></td>
                                     <td><?= h($li['origin'] ?: '-') ?></td>
-                                    <td class="text-right text-nowrap"><?= h(money($li['unit_price'])) ?></td>
-                                    <td class="text-right text-nowrap"><?= h(money($li['amount'])) ?></td>
+                                    <td class="text-right text-nowrap"><?= h($q['currency']) ?> <?= h(money($li['unit_price'])) ?></td>
+                                    <td class="text-right text-nowrap"><?= h($q['currency']) ?> <?= h(money($li['amount'])) ?></td>
                                     <td class="text-right text-nowrap">
                                         <?php if ($li['cost_price'] !== null && $li['cost_price'] !== ''):
-                                            $costSrc = $li['cost_currency'] ?: '';
-                                            if ($li['cost_basis']) $costSrc .= ' ' . $li['cost_basis']; ?>
-                                            <?= h(money($li['cost_price'])) ?>
+                                            $costSrc = $li['cost_basis'] ?: ''; ?>
+                                            <?= h($li['cost_currency'] ?: $q['currency']) ?> <?= h(money($li['cost_price'])) ?>
                                             <?php if ($costSrc): ?><span class="text-muted" style="font-size:0.75rem;"><?= h($costSrc) ?></span><?php endif; ?>
                                         <?php else: ?>
                                             <span class="text-muted">&mdash;</span>
@@ -381,7 +380,7 @@ $slug = strtolower(str_replace(' ', '-', $q['status']));
                                     <td class="text-right text-nowrap">
                                         <?php if ($li['margin_amount'] !== null): ?>
                                             <span class="<?= (float)$li['margin_amount'] < 0 ? 'text-danger' : 'text-success' ?>">
-                                                <?= h(money($li['margin_amount'])) ?>
+                                                <?= h($q['currency']) ?> <?= h(money($li['margin_amount'])) ?>
                                                 <?= $li['margin_percent'] !== null ? '(' . h(rtrim(rtrim(number_format((float)$li['margin_percent'], 2, '.', ''), '0'), '.')) . '%)' : '' ?>
                                             </span>
                                         <?php else: ?>

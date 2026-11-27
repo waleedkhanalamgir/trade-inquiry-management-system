@@ -5,6 +5,7 @@ require_once __DIR__ . '/../config/db.php';
 /* Word, Excel, JPG or PDF only, per the inquiry attachment field spec. */
 const INQUIRY_ATTACHMENT_EXTS = ['doc', 'docx', 'xls', 'xlsx', 'jpg', 'jpeg', 'pdf'];
 const INQUIRY_ATTACHMENT_ACCEPT = '.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.pdf';
+const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 
 /* ---------------------------------------------------------------
  * System reference number generator (staff-visible number)
@@ -102,6 +103,31 @@ function status_class(string $status): string {
 function money(float|int|string|null $amount): string {
     if ($amount === null || $amount === '') return '-';
     return number_format((float)$amount, 2);
+}
+
+/**
+ * Formats totals kept per currency, e.g. ['USD' => 1200, 'PKR' => 50000]
+ * -> "USD 1,200.00 · PKR 50,000.00". Amounts in different currencies are
+ * never added together. Returns $empty when there is nothing to show.
+ */
+function money_totals(array $byCurrency, string $sep = ' · ', string $empty = '-'): string {
+    $parts = [];
+    ksort($byCurrency);
+    foreach ($byCurrency as $cur => $amt) {
+        if ((float)$amt == 0.0) continue;
+        $parts[] = ($cur !== '' ? $cur : 'USD') . ' ' . money((float)$amt);
+    }
+    return $parts ? implode($sep, $parts) : $empty;
+}
+
+/** Runs a query returning (k, cur, amt) rows and groups them as [k => [cur => amt]]. */
+function money_totals_map(mysqli_result $res): array {
+    $map = [];
+    while ($r = $res->fetch_assoc()) {
+        $cur = strtoupper(trim((string)$r['cur'])) ?: 'USD';
+        $map[$r['k']][$cur] = ($map[$r['k']][$cur] ?? 0) + (float)$r['amt'];
+    }
+    return $map;
 }
 
 function customer_name(mysqli $mysqli, ?int $id): ?string {
@@ -652,7 +678,7 @@ function inquiry_actions(array $inquiryRow, ?int $userId): array {
  * Returns ['ok'=>bool, 'path'=>?RH, 'error'=>?string].
  * Path is stored relative to the document root (e.g. uploads/attachments/...).
  */
-function upload_file(array $file, string $dir, array $allowedExt = ['jpg', 'jpeg', 'png', 'gif', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'zip', 'msg'], int $maxBytes = 5242880): array {
+function upload_file(array $file, string $dir, array $allowedExt = ['jpg', 'jpeg', 'png', 'gif', 'pdf', 'doc', 'docx', 'xls', 'xlsx', 'zip', 'msg'], int $maxBytes = MAX_ATTACHMENT_BYTES): array {
     if (!isset($file['error']) || $file['error'] === UPLOAD_ERR_NO_FILE) {
         return ['ok' => true, 'path' => null, 'error' => null];
     }
@@ -784,7 +810,7 @@ function posted_removals(): array {
  * files the record keeps, so the limit covers saved and new files together.
  * Returns ['files' => [[path, name]], 'errors' => []].
  */
-function attachments_upload(array $posted, string $dir, array $allowedExt, int $maxBytes = 5242880, int $alreadyKept = 0): array {
+function attachments_upload(array $posted, string $dir, array $allowedExt, int $maxBytes = MAX_ATTACHMENT_BYTES, int $alreadyKept = 0): array {
     if ($alreadyKept + count($posted) > MAX_ATTACHMENTS) {
         return ['files' => [], 'errors' => ['You can attach up to ' . MAX_ATTACHMENTS . ' files.']];
     }

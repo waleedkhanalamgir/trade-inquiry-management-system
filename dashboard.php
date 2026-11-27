@@ -22,9 +22,9 @@ $overdue = (int)$mysqli->query("SELECT COUNT(*) c FROM inquiries i WHERE $scopeW
 $notCompleted = can('inquiry_view_all')
     ? (int)$mysqli->query("SELECT COUNT(*) c FROM inquiries i WHERE $scopeWhere AND i.status = 'Not Completed by user'")->fetch_assoc()['c']
     : 0;
-$closedValue = 0.0;
+$closedValue = [];
 if (!$migrationNeeded) {
-    $closedValue = (float)($mysqli->query("SELECT COALESCE(SUM(COALESCE(authorized_price, sales_value)),0) s FROM inquiries i WHERE $scopeWhere AND status = 'Completed'")->fetch_assoc()['s']);
+    $closedValue = money_totals_map($mysqli->query("SELECT 1 AS k, i.currency AS cur, SUM(COALESCE(authorized_price, sales_value)) AS amt FROM inquiries i WHERE $scopeWhere AND status = 'Completed' GROUP BY i.currency"))[1] ?? [];
 }
 
 // Staff requests to cancel, waiting for an admin decision.
@@ -55,7 +55,21 @@ $sql = "SELECT i.id, COALESCE(NULLIF(i.tender_reference_no, ''), i.system_ref_no
         LEFT JOIN users u ON u.id = i.assigned_to
         LEFT JOIN customers cu ON cu.id = i.customer_id
         WHERE $scopeWhere AND i.status NOT IN ('Completed','Cancelled','Not Completed by user')
-        ORDER BY (i.closing_date IS NULL), i.closing_date ASC LIMIT 15";
+        ORDER BY CASE
+                   WHEN i.assigned_to IS NULL
+                        AND NOT EXISTS (SELECT 1 FROM inquiry_assignments ia0 WHERE ia0.inquiry_id = i.id)
+                        THEN 1
+                   ELSE CASE i.status
+                   WHEN 'Inquiry Received'      THEN 1
+                   WHEN 'Price Awaiting'        THEN 2
+                   WHEN 'Staff Processing'      THEN 3
+                   WHEN 'Pending Clarification' THEN 3
+                   WHEN 'Assigned'              THEN 3
+                   WHEN 'Priced'                THEN 4
+                   WHEN 'Offer Submitted'       THEN 4
+                   ELSE 3 END END,
+                 CASE WHEN i.status = 'Assigned' THEN 1 ELSE 0 END,
+                 (i.closing_date IS NULL), i.closing_date ASC LIMIT 15";
 $rows = $mysqli->query($sql);
 
 // Clarifications (scope-aware)
@@ -88,6 +102,7 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
         <div class="hero-date">
             <small>Today</small>
             <strong><?= h(date('l, d M Y')) ?></strong>
+            <span class="hero-clock" id="hero-clock"><?= h(date('h:i:s A')) ?></span>
         </div>
     </div>
 
@@ -135,7 +150,7 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
             <div class="stat-content">
                 <span class="stat-label">Completed</span>
                 <span class="stat-num"><?= number_format($totalCompleted) ?></span>
-                <span class="stat-trend trend-up"><?= number_format($closedValue, 2) ?> closed value</span>
+                <span class="stat-trend trend-up"><?= h(money_totals($closedValue, ' · ', '0.00')) ?> closed value</span>
             </div>
         </div>
 
@@ -279,6 +294,9 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
                                 <div class="deadline-wrapper <?= $d['class'] ?>">
                                     <span><?= $r['closing_date'] ? h(date('d M Y H:i', strtotime($r['closing_date']))) . ' &bull; ' . $d['label'] : $d['label'] ?></span>
                                 </div>
+                                <?php if ($r['closing_date']): ?>
+                                    <div class="dl-countdown" data-due="<?= strtotime($r['closing_date']) ?>"></div>
+                                <?php endif; ?>
                             </td>
                             <td class="text-right">
                                 <a href="<?= APP_URL ?>/inquiries/view.php?id=<?= $r['id'] ?>" class="btn btn-sm btn-primary"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>View</a>
@@ -290,5 +308,49 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
         </div>
     </div>
 </div>
+
+<script>
+(function () {
+    // Server time is used as the reference so a wrong PC clock does not change the countdown.
+    var offset = <?= time() ?> * 1000 - Date.now();
+    var els = document.querySelectorAll('.dl-countdown[data-due]');
+    if (!els.length) return;
+    function pad(n) { return n < 10 ? '0' + n : '' + n; }
+    function tick() {
+        var now = Math.floor((Date.now() + offset) / 1000);
+        els.forEach(function (el) {
+            var diff = parseInt(el.dataset.due, 10) - now;
+            var over = diff < 0;
+            diff = Math.abs(diff);
+            var d = Math.floor(diff / 86400),
+                h = Math.floor(diff % 86400 / 3600),
+                m = Math.floor(diff % 3600 / 60),
+                s = diff % 60;
+            var txt = (d ? d + 'd ' : '') + pad(h) + 'h ' + pad(m) + 'm ' + pad(s) + 's';
+            el.textContent = over ? 'Overdue by ' + txt : txt + ' left';
+            el.classList.toggle('is-over', over);
+        });
+    }
+    tick();
+    setInterval(tick, 1000);
+})();
+</script>
+
+<script>
+(function () {
+    // Live clock in the header, using the viewer's own device time.
+    var el = document.getElementById('hero-clock');
+    if (!el) return;
+    function pad(n) { return n < 10 ? '0' + n : '' + n; }
+    function tick() {
+        var t = new Date();
+        var h = t.getHours(), ap = h >= 12 ? 'PM' : 'AM';
+        h = h % 12 || 12;
+        el.textContent = pad(h) + ':' + pad(t.getMinutes()) + ':' + pad(t.getSeconds()) + ' ' + ap;
+    }
+    tick();
+    setInterval(tick, 1000);
+})();
+</script>
 
 <?php require_once __DIR__ . '/includes/footer.php'; ?>

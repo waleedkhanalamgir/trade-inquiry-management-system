@@ -137,6 +137,7 @@ $dataSql .= " ORDER BY CASE
                            WHEN 'Cancelled'             THEN 6
                            WHEN 'Not Completed by user' THEN 7
                            ELSE 3 END END,
+                       CASE WHEN i.status = 'Assigned' THEN 1 ELSE 0 END,
                        CASE WHEN i.status = 'Inquiry Received' THEN i.created_at END DESC,
                        CASE WHEN i.closing_date IS NULL THEN 1 ELSE 0 END, i.closing_date ASC, i.created_at DESC LIMIT $perPage OFFSET $offset";
 $dataStmt = $mysqli->prepare($dataSql);

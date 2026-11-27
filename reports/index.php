@@ -31,6 +31,9 @@ if ($dimension === 'employee' && !isset($_GET['from']) && !isset($_GET['to'])) {
     $to = date('Y-m-d');
 }
 if ($from !== '' && $to !== '' && $from > $to) [$from, $to] = [$to, $from];
+// Free-text search, applied to the main name column of each report.
+$q = trim((string)($_GET['q'] ?? ''));
+$qLike = '%' . addcslashes($q, '%_\\') . '%';
 $scopeWhere = inquiry_scope($mysqli);
 
 $dateWhere = "($scopeWhere)";
@@ -72,16 +75,25 @@ if ($dimension === 'customer') {
                    SUM(IF(i.status = 'Completed', COALESCE(i.authorized_price, i.sales_value), 0)) AS closed_value
             FROM customers c
             LEFT JOIN inquiries i ON i.customer_id = c.id
-            WHERE $dateWhere
+            WHERE $dateWhere" . ($q !== '' ? " AND c.name LIKE ?" : '') . "
             GROUP BY c.id, c.name
-            ORDER BY closed_value DESC, total_inquiries DESC";
-    $rows = reports_run($mysqli, $sql, $dateTypes, $dateParams);
+            ORDER BY total_inquiries DESC, c.name ASC";
+    $rows = $q !== ''
+        ? reports_run($mysqli, $sql, $dateTypes . 's', array_merge($dateParams, [$qLike]))
+        : reports_run($mysqli, $sql, $dateTypes, $dateParams);
 
-    $renderCsv = function (mysqli_result $rows) {
+    // Closed value per currency (different currencies are never added together).
+    $valueMap = money_totals_map(reports_run($mysqli,
+        "SELECT i.customer_id AS k, i.currency AS cur, SUM(COALESCE(i.authorized_price, i.sales_value)) AS amt
+           FROM inquiries i
+          WHERE $dateWhere AND i.status = 'Completed'
+          GROUP BY i.customer_id, i.currency", $dateTypes, $dateParams));
+
+    $renderCsv = function (mysqli_result $rows) use ($valueMap) {
         fputcsv(fopen('php://output', 'w'), ['Customer', 'Inquiries', 'Completed', 'Cancelled', 'Completion Rate %', 'Closed Value']);
         while ($r = $rows->fetch_assoc()) {
             $rate = ($r['completed'] + $r['cancelled']) > 0 ? round($r['completed'] / ($r['completed'] + $r['cancelled']) * 100, 1) : 0;
-            fputcsv(fopen('php://output', 'w'), [$r['name'], $r['total_inquiries'], $r['completed'], $r['cancelled'], $rate, number_format((float)$r['closed_value'], 2)]);
+            fputcsv(fopen('php://output', 'w'), [$r['name'], $r['total_inquiries'], $r['completed'], $r['cancelled'], $rate, money_totals($valueMap[$r['id']] ?? [], '; ', '0.00')]);
         }
     };
     $columns = ['Customer', 'Inquiries', 'Completed', 'Cancelled', 'Completion Rate', 'Closed Value'];
@@ -99,15 +111,25 @@ if ($dimension === 'supplier') {
             LEFT JOIN rfqs r ON r.supplier_id = s.id
             LEFT JOIN supplier_quotations sq ON sq.supplier_id = s.id
             LEFT JOIN inquiries i ON i.id = COALESCE(r.inquiry_id, sq.inquiry_id)
-            WHERE $dateWhere
+            WHERE $dateWhere" . ($q !== '' ? " AND s.name LIKE ?" : '') . "
             GROUP BY s.id, s.name
-            ORDER BY quote_value DESC, rfqs DESC";
-    $rows = reports_run($mysqli, $sql, $dateTypes, $dateParams);
+            ORDER BY quotes DESC, rfqs DESC, s.name ASC";
+    $rows = $q !== ''
+        ? reports_run($mysqli, $sql, $dateTypes . 's', array_merge($dateParams, [$qLike]))
+        : reports_run($mysqli, $sql, $dateTypes, $dateParams);
 
-    $renderCsv = function (mysqli_result $rows) {
+    // Quoted value per currency, counted once per quotation.
+    $valueMap = money_totals_map(reports_run($mysqli,
+        "SELECT sq.supplier_id AS k, sq.currency AS cur, SUM(sq.quoted_price * sq.quantity) AS amt
+           FROM supplier_quotations sq
+           LEFT JOIN inquiries i ON i.id = sq.inquiry_id
+          WHERE sq.supplier_id IS NOT NULL AND $dateWhere
+          GROUP BY sq.supplier_id, sq.currency", $dateTypes, $dateParams));
+
+    $renderCsv = function (mysqli_result $rows) use ($valueMap) {
         fputcsv(fopen('php://output', 'w'), ['Supplier', 'RFQs', 'Quotations', 'Quoted Value']);
         while ($r = $rows->fetch_assoc()) {
-            fputcsv(fopen('php://output', 'w'), [$r['name'], $r['rfqs'], $r['quotes'], number_format((float)$r['quote_value'], 2)]);
+            fputcsv(fopen('php://output', 'w'), [$r['name'], $r['rfqs'], $r['quotes'], money_totals($valueMap[$r['id']] ?? [], '; ', '0.00')]);
         }
     };
     $columns = ['Supplier', 'RFQs', 'Quotations', 'Quoted Value'];
@@ -123,10 +145,12 @@ if ($dimension === 'product') {
             FROM inquiry_items ii
             LEFT JOIN items it ON it.id = ii.item_id
             LEFT JOIN inquiries i ON i.id = ii.inquiry_id
-            WHERE $dateWhere
+            WHERE $dateWhere" . ($q !== '' ? " AND (ii.item_name LIKE ? OR it.category LIKE ?)" : '') . "
             GROUP BY ii.item_name
             ORDER BY inquiries DESC, total_qty DESC";
-    $rows = reports_run($mysqli, $sql, $dateTypes, $dateParams);
+    $rows = $q !== ''
+        ? reports_run($mysqli, $sql, $dateTypes . 'ss', array_merge($dateParams, [$qLike, $qLike]))
+        : reports_run($mysqli, $sql, $dateTypes, $dateParams);
 
     $renderCsv = function (mysqli_result $rows) {
         fputcsv(fopen('php://output', 'w'), ['Item', 'Category', 'Inquiries', 'Total Qty']);
@@ -141,29 +165,38 @@ if ($dimension === 'product') {
  * Employee-wise
  * ----------------------------------------------------------------- */
 if ($dimension === 'employee') {
-    $sql = "SELECT u.id, u.name, u.role,
-                   COUNT(i.id) AS handled,
-                   SUM(i.status = 'Completed') AS completed,
-                   SUM(i.status = 'Cancelled') AS cancelled,
-                   SUM(IF(i.status = 'Completed', COALESCE(i.authorized_price, i.sales_value), 0)) AS closed_value
+    require_once __DIR__ . '/_employee_lib.php';
+    $eTypes = '';
+    $eParams = [];
+    $pairPeriod = emp_period_where('p.assigned_at', $from, $to, $eTypes, $eParams);
+    $quotePeriod = emp_period_where('sq.quoted_at', $from, $to, $eTypes, $eParams);
+    // Admins are listed only when they actually have inquiries assigned.
+    $sql = "SELECT u.id, u.name, u.role, c.*,
+                   (SELECT COUNT(*) FROM supplier_quotations sq
+                     WHERE sq.quoted_by = u.id $quotePeriod) AS quotes
             FROM users u
-            LEFT JOIN inquiries i
-                   ON (i.assigned_to = u.id
-                       OR EXISTS (SELECT 1 FROM inquiry_assignments ia WHERE ia.inquiry_id = i.id AND ia.user_id = u.id))
-                  AND $dateWhere
-            WHERE u.is_active = 1
-            GROUP BY u.id, u.name, u.role
-            ORDER BY closed_value DESC, handled DESC";
-    $rows = reports_run($mysqli, $sql, $dateTypes, $dateParams);
+            LEFT JOIN (
+                SELECT p.user_id, " . emp_count_columns() . "
+                  FROM " . emp_pairs_sql() . " p
+                  JOIN inquiries i ON i.id = p.inquiry_id
+                 WHERE ($scopeWhere) $pairPeriod
+                 GROUP BY p.user_id
+            ) c ON c.user_id = u.id
+            WHERE u.is_active = 1 AND (u.role <> 'admin' OR c.assigned > 0)" . ($q !== '' ? " AND u.name LIKE ?" : '') . "
+            ORDER BY u.name ASC";
+    if ($q !== '') { $eTypes .= 's'; $eParams[] = $qLike; }
+    // Both period filters take the same from/to values, so their order in $eParams doesn't matter.
+    $rows = reports_run($mysqli, $sql, $eTypes, $eParams);
 
     $renderCsv = function (mysqli_result $rows) {
-        fputcsv(fopen('php://output', 'w'), ['Employee', 'Role', 'Inquiries', 'Completed', 'Cancelled', 'Completion Rate %', 'Closed Value']);
+        $out = fopen('php://output', 'w');
+        fputcsv($out, ['Employee', 'Role', 'Assigned', 'In Progress', 'Priced', 'Completed', 'Cancelled', 'Not Completed by User', 'Overdue', 'Supplier Quotes Added']);
         while ($r = $rows->fetch_assoc()) {
-            $rate = ($r['completed'] + $r['cancelled']) > 0 ? round($r['completed'] / ($r['completed'] + $r['cancelled']) * 100, 1) : 0;
-            fputcsv(fopen('php://output', 'w'), [$r['name'], role_label($r['role']), $r['handled'], $r['completed'], $r['cancelled'], $rate, number_format((float)$r['closed_value'], 2)]);
+            fputcsv($out, [$r['name'], role_label($r['role']), (int)$r['assigned'], (int)$r['in_progress'], (int)$r['priced'],
+                (int)$r['completed'], (int)$r['cancelled'], (int)$r['not_completed'], (int)$r['overdue'], (int)$r['quotes']]);
         }
     };
-    $columns = ['Employee', 'Role', 'Inquiries', 'Completed', 'Cancelled', 'Completion Rate', 'Closed Value'];
+    $columns = ['Employee', 'Role', 'Assigned', 'In Progress', 'Priced', 'Completed', 'Cancelled', 'Not Completed', 'Overdue', 'Quotes Added', ''];
 }
 
 /* ------------------------------------------------------------------
@@ -177,14 +210,22 @@ if ($dimension === 'monthly') {
                    SUM(IF(i.status = 'Completed', COALESCE(i.authorized_price, i.sales_value), 0)) AS closed_value
             FROM inquiries i
             WHERE $dateWhere
-            GROUP BY ym
+            GROUP BY ym" . ($q !== '' ? " HAVING ym LIKE ?" : '') . "
             ORDER BY ym ASC";
-    $rows = reports_run($mysqli, $sql, $dateTypes, $dateParams);
+    $rows = $q !== ''
+        ? reports_run($mysqli, $sql, $dateTypes . 's', array_merge($dateParams, [$qLike]))
+        : reports_run($mysqli, $sql, $dateTypes, $dateParams);
 
-    $renderCsv = function (mysqli_result $rows) {
+    $valueMap = money_totals_map(reports_run($mysqli,
+        "SELECT DATE_FORMAT(i.created_at, '%Y-%m') AS k, i.currency AS cur, SUM(COALESCE(i.authorized_price, i.sales_value)) AS amt
+           FROM inquiries i
+          WHERE $dateWhere AND i.status = 'Completed'
+          GROUP BY k, i.currency", $dateTypes, $dateParams));
+
+    $renderCsv = function (mysqli_result $rows) use ($valueMap) {
         fputcsv(fopen('php://output', 'w'), ['Month', 'New Inquiries', 'Completed', 'Cancelled', 'Closed Value']);
         while ($r = $rows->fetch_assoc()) {
-            fputcsv(fopen('php://output', 'w'), [$r['ym'], $r['new_inquiries'], $r['completed'], $r['cancelled'], number_format((float)$r['closed_value'], 2)]);
+            fputcsv(fopen('php://output', 'w'), [$r['ym'], $r['new_inquiries'], $r['completed'], $r['cancelled'], money_totals($valueMap[$r['ym']] ?? [], '; ', '0.00')]);
         }
     };
     $columns = ['Month', 'New Inquiries', 'Completed', 'Cancelled', 'Closed Value'];
@@ -210,44 +251,61 @@ require_once __DIR__ . '/../includes/header.php';
 </div>
 
 <div class="card">
-    <form method="get" data-live-search style="display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap;">
-        <div>
-            <label>Report</label>
-            <select name="dimension" onchange="this.form.requestSubmit()">
-                <?php foreach ($dimensionOptions as $val => $label): ?>
-                    <option value="<?= $val ?>" <?= $dimension === $val ? 'selected' : '' ?>><?= $label ?></option>
-                <?php endforeach; ?>
-            </select>
-        </div>
-        <div>
-            <label>From</label>
-            <input type="date" name="from" value="<?= h($from) ?>">
-        </div>
-        <div>
-            <label>To</label>
-            <input type="date" name="to" value="<?= h($to) ?>">
-        </div>
-        <div style="display:flex; gap:4px; flex-wrap:wrap;">
+    <form method="get" data-live-search class="report-filters">
+        <div class="rf-row">
+            <?php $qPlaceholder = [
+                'customer' => 'Customer name…', 'supplier' => 'Supplier name…', 'product' => 'Item or category…',
+                'employee' => 'Employee name…', 'monthly' => 'e.g. 2026-11',
+            ][$dimension] ?? 'Search…'; ?>
+            <div class="rf-field rf-search">
+                <label for="rf-q">Search</label>
+                <input id="rf-q" type="text" name="q" value="<?= h($q) ?>" placeholder="<?= h($qPlaceholder) ?>" autocomplete="off">
+            </div>
+            <div class="rf-field rf-report">
+                <label for="rf-dimension">Report</label>
+                <select id="rf-dimension" name="dimension" onchange="this.form.requestSubmit()">
+                    <?php foreach ($dimensionOptions as $val => $label): ?>
+                        <option value="<?= $val ?>" <?= $dimension === $val ? 'selected' : '' ?>><?= $label ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="rf-field">
+                <label for="rf-from">From</label>
+                <input id="rf-from" type="date" name="from" value="<?= h($from) ?>">
+            </div>
+            <div class="rf-field">
+                <label for="rf-to">To</label>
+                <input id="rf-to" type="date" name="to" value="<?= h($to) ?>">
+            </div>
             <?php
             $presets = [
-                'This month' => [date('Y-m-01'), date('Y-m-d')],
-                'Last month' => [date('Y-m-01', strtotime('first day of last month')), date('Y-m-t', strtotime('last day of last month'))],
+                'This month'    => [date('Y-m-01'), date('Y-m-d')],
+                'Last month'    => [date('Y-m-01', strtotime('first day of last month')), date('Y-m-t', strtotime('last day of last month'))],
                 'Last 3 months' => [date('Y-m-d', strtotime('-3 months')), date('Y-m-d')],
-                'This year' => [date('Y-01-01'), date('Y-m-d')],
-                'All time' => ['', ''],
+                'This year'     => [date('Y-01-01'), date('Y-m-d')],
+                'All time'      => ['', ''],
             ];
-            foreach ($presets as $pLabel => [$pFrom, $pTo]):
-                $active = ($from === $pFrom && $to === $pTo);
+            $activePreset = '';
+            foreach ($presets as $pLabel => [$pFrom, $pTo]) {
+                if ($from === $pFrom && $to === $pTo) { $activePreset = $pLabel; break; }
+            }
             ?>
-                <button type="button" class="btn btn-sm <?= $active ? '' : 'btn-outline' ?>"
-                        onclick="var f=this.form; f.from.value='<?= $pFrom ?>'; f.to.value='<?= $pTo ?>'; f.requestSubmit();"><?= h($pLabel) ?></button>
-            <?php endforeach; ?>
-        </div>
-        <div>
-            <button class="btn btn-sm" type="submit">Apply</button>
-        </div>
-        <div>
-            <button class="btn btn-outline btn-sm" type="submit" name="export" value="1">Export CSV</button>
+            <div class="rf-field rf-range">
+                <label for="rf-range">Quick range</label>
+                <select id="rf-range"
+                        onchange="var o=this.options[this.selectedIndex]; if(!o.dataset.custom){var f=this.form; f.from.value=o.dataset.from; f.to.value=o.dataset.to; f.requestSubmit();}">
+                    <?php if ($activePreset === ''): ?>
+                        <option data-custom="1" selected>Custom</option>
+                    <?php endif; ?>
+                    <?php foreach ($presets as $pLabel => [$pFrom, $pTo]): ?>
+                        <option data-from="<?= h($pFrom) ?>" data-to="<?= h($pTo) ?>" <?= $activePreset === $pLabel ? 'selected' : '' ?>><?= h($pLabel) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="rf-actions">
+                <button class="btn" type="submit">Apply</button>
+                <button class="btn btn-outline" type="submit" name="export" value="1">Export CSV</button>
+            </div>
         </div>
     </form>
 </div>
@@ -274,7 +332,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <td><span class="status-pill status-completed"><?= (int)$r['completed'] ?></span></td>
                     <td><span class="status-pill status-cancelled"><?= (int)$r['cancelled'] ?></span></td>
                     <td><?= $rate ?>%</td>
-                    <td><strong><?= h(money((float)$r['closed_value'])) ?></strong></td>
+                    <td><strong><?= h(money_totals($valueMap[$r['id']] ?? [], ' · ', '0.00')) ?></strong></td>
                 </tr>
             <?php endwhile; ?>
 
@@ -284,7 +342,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <td><a href="<?= APP_URL ?>/suppliers/view.php?id=<?= (int)$r['id'] ?>"><?= h($r['name']) ?></a></td>
                     <td><?= (int)$r['rfqs'] ?></td>
                     <td><?= (int)$r['quotes'] ?></td>
-                    <td><strong><?= h(money((float)$r['quote_value'])) ?></strong></td>
+                    <td><strong><?= h(money_totals($valueMap[$r['id']] ?? [], ' · ', '0.00')) ?></strong></td>
                 </tr>
             <?php endwhile; ?>
 
@@ -300,16 +358,21 @@ require_once __DIR__ . '/../includes/header.php';
 
         <?php elseif ($dimension === 'employee'): ?>
             <?php while ($r = $rows->fetch_assoc()):
-                $rate = ($r['completed'] + $r['cancelled']) > 0 ? round($r['completed'] / ($r['completed'] + $r['cancelled']) * 100, 1) : 0;
+                $r += ['assigned' => 0, 'in_progress' => 0, 'priced' => 0, 'completed' => 0, 'lost' => 0, 'cancelled' => 0, 'not_completed' => 0, 'overdue' => 0];
+                $empUrl = APP_URL . '/reports/employee.php?id=' . (int)$r['id'] . '&from=' . urlencode($from) . '&to=' . urlencode($to);
             ?>
                 <tr>
-                    <td><?= h($r['name'] ?: 'Unassigned') ?></td>
+                    <td><a href="<?= h($empUrl) ?>"><strong><?= h($r['name']) ?></strong></a></td>
                     <td><?= h(role_label($r['role'])) ?></td>
-                    <td><?= (int)$r['handled'] ?></td>
+                    <td><?= (int)$r['assigned'] ?></td>
+                    <td><span class="status-pill status-staff-processing"><?= (int)$r['in_progress'] ?></span></td>
+                    <td><span class="status-pill status-priced"><?= (int)$r['priced'] ?></span></td>
                     <td><span class="status-pill status-completed"><?= (int)$r['completed'] ?></span></td>
                     <td><span class="status-pill status-cancelled"><?= (int)$r['cancelled'] ?></span></td>
-                    <td><?= $rate ?>%</td>
-                    <td><strong><?= h(money((float)$r['closed_value'])) ?></strong></td>
+                    <td><span class="status-pill status-not-completed"><?= (int)$r['not_completed'] ?></span></td>
+                    <td><?= (int)$r['overdue'] > 0 ? '<strong style="color:var(--red);">' . (int)$r['overdue'] . '</strong>' : '0' ?></td>
+                    <td><?= (int)$r['quotes'] ?></td>
+                    <td class="text-right"><a class="btn btn-sm btn-outline" href="<?= h($empUrl) ?>">View</a></td>
                 </tr>
             <?php endwhile; ?>
 
@@ -320,7 +383,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <td><?= (int)$r['new_inquiries'] ?></td>
                     <td><span class="status-pill status-completed"><?= (int)$r['completed'] ?></span></td>
                     <td><span class="status-pill status-cancelled"><?= (int)$r['cancelled'] ?></span></td>
-                    <td><strong><?= h(money((float)$r['closed_value'])) ?></strong></td>
+                    <td><strong><?= h(money_totals($valueMap[$r['ym']] ?? [], ' · ', '0.00')) ?></strong></td>
                 </tr>
             <?php endwhile; ?>
         <?php endif; ?>
