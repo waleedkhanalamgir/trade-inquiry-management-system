@@ -80,6 +80,16 @@ try {
     error_log('Could not add the price_requested template: ' . $e->getMessage());
 }
 
+// Email/notification sent to admins when an inquiry is completed.
+try {
+    $mysqli->query("INSERT INTO notification_templates (code, subject, body)
+        SELECT 'completed', 'Inquiry completed: {system_ref_no}',
+               'Hello {user_name},\n\nInquiry {system_ref_no} - {inquiry_title} has been completed. Working time: {working_minutes}.'
+        WHERE NOT EXISTS (SELECT 1 FROM notification_templates WHERE code = 'completed')");
+} catch (mysqli_sql_exception $e) {
+    error_log('Could not add the completed template: ' . $e->getMessage());
+}
+
 // Cancellation requests from staff, and the admin's answer.
 try {
     $mysqli->query("INSERT INTO notification_templates (code, subject, body)

@@ -78,6 +78,7 @@ $clarStmt = $mysqli->prepare("SELECT n.id, n.note, n.created_at, COALESCE(NULLIF
     JOIN inquiries i ON i.id = n.inquiry_id
     JOIN users u ON u.id = n.user_id
     WHERE n.note LIKE '[CLARIFICATION REQUESTED]%' AND ($scopeWhere)
+      AND i.status NOT IN ('Completed','Cancelled','Not Completed by user')
     ORDER BY n.created_at DESC LIMIT 10");
 $clarStmt->execute();
 $clarifications = $clarStmt->get_result();

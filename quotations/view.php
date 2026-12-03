@@ -121,12 +121,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     notify_user($mysqli, $assignedTo, (int)$q['inquiry_id'], 'dispatched', $dispatchNotifyVars);
                 }
                 notify_roles($mysqli, 'inquiry_view_all', (int)$q['inquiry_id'], 'dispatched', $dispatchNotifyVars);
-                if ($inquiryCompleted && $assignedTo > 0) {
-                    notify_user($mysqli, $assignedTo, (int)$q['inquiry_id'], 'completed', [
+                if ($inquiryCompleted) {
+                    if ($assignedTo > 0) {
+                        notify_user($mysqli, $assignedTo, (int)$q['inquiry_id'], 'completed', [
+                            'system_ref_no'   => $q['system_ref_no'],
+                            'inquiry_title'   => $q['inquiry_title'],
+                            'working_minutes' => format_minutes_as_hours($wm),
+                        ]);
+                    }
+                    notify_admins($mysqli, (int)$q['inquiry_id'], 'completed', [
                         'system_ref_no'   => $q['system_ref_no'],
                         'inquiry_title'   => $q['inquiry_title'],
                         'working_minutes' => format_minutes_as_hours($wm),
-                    ]);
+                    ], (int)$me['id']);
                 }
 
                 flash_set($inquiryCompleted

@@ -254,19 +254,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
-    if (isset($_POST['delete_item']) && $canManageItems) {
+    if (isset($_POST['delete_item']) && ($canManageItems || ($canAddItems && $isOpen))) {
         $itemId = (int)$_POST['delete_item'];
-        $priced = $mysqli->prepare("SELECT id FROM inquiry_items WHERE id = ? AND inquiry_id = ? AND admin_price IS NOT NULL");
-        $priced->bind_param('ii', $itemId, $id);
-        $priced->execute();
-        $wasPriced = (bool)$priced->get_result()->fetch_assoc();
-        $del = $mysqli->prepare("DELETE FROM inquiry_items WHERE id = ? AND inquiry_id = ?");
-        $del->bind_param('ii', $itemId, $id);
-        $del->execute();
-        if ($wasPriced) {
-            inquiry_refresh_authorized_total($mysqli, $id);
+        $nameStmt = $mysqli->prepare("SELECT item_name FROM inquiry_items WHERE id = ? AND inquiry_id = ?");
+        $nameStmt->bind_param('ii', $itemId, $id);
+        $nameStmt->execute();
+        $itemName = (string)($nameStmt->get_result()->fetch_assoc()['item_name'] ?? 'item');
+        if (delete_inquiry_item_record($mysqli, $id, $itemId)) {
+            notify_inquiry_activity($mysqli, $id, (int)$me['id'], 'item',
+                ($me['name'] ?? 'Someone') . ' removed item "' . $itemName . '".');
+            flash_set('Item removed.');
+        } else {
+            flash_set('Item not found.', 'error');
         }
-        flash_set('Item removed.');
         header('Location: ' . APP_URL . '/inquiries/view.php?id=' . $id . '#items');
         exit;
     }
@@ -428,6 +428,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'working_minutes'=> format_minutes_as_hours($wm),
             ]);
         }
+        notify_admins($mysqli, $id, 'completed', [
+            'system_ref_no'  => $inquiry['system_ref_no'],
+            'inquiry_title'  => $inquiry['inquiry_title'],
+            'working_minutes'=> format_minutes_as_hours($wm),
+        ], (int)$me['id']);
         flash_set('Inquiry marked as completed. Working time: ' . format_minutes_as_hours($wm));
         header('Location: ' . APP_URL . '/inquiries/view.php?id=' . $id);
         exit;
@@ -1197,8 +1202,8 @@ $stageOrder = inquiry_stage_order();
                                             <?php if (($canManageItems || $canAddItems) && $isOpen): ?>
                                             <button type="button" class="btn btn-outline btn-sm" onclick="var r=document.getElementById('item-edit-<?= (int)$it['id'] ?>'); r.hidden=!r.hidden;">Edit</button>
                                             <?php endif; ?>
-                                            <?php if ($canManageItems): ?>
-                                            <form method="post" style="display:inline;" onsubmit="return confirm('Remove this item?');">
+                                            <?php if ($canManageItems || ($canAddItems && $isOpen)): ?>
+                                            <form method="post" style="display:inline;" onsubmit="return confirm('Remove this item and its supplier quotes?');">
                                                 <?= csrf_field() ?>
                                                 <input type="hidden" name="delete_item" value="<?= (int)$it['id'] ?>">
                                                 <button class="btn btn-outline btn-sm" type="submit">Remove</button>

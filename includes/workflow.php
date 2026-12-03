@@ -452,6 +452,70 @@ function update_inquiry_item(mysqli $mysqli, int $inquiryId, int $itemId, array 
     return null;
 }
 
+/**
+ * Removes one product line and everything hanging off it (supplier quotes,
+ * RFQ lines, quotation lines and their files), then recomputes the authorised
+ * total. Returns false when the item does not belong to this inquiry.
+ */
+function delete_inquiry_item_record(mysqli $mysqli, int $inquiryId, int $itemId): bool {
+    $chk = $mysqli->prepare("SELECT id FROM inquiry_items WHERE id = ? AND inquiry_id = ?");
+    $chk->bind_param('ii', $itemId, $inquiryId);
+    $chk->execute();
+    if (!$chk->get_result()->fetch_assoc()) return false;
+
+    $paths = [];
+    $quoteIds = [];
+    $qs = $mysqli->prepare("SELECT id, attachment_path, admin_attachment_path FROM supplier_quotations WHERE inquiry_id = ? AND inquiry_item_id = ?");
+    $qs->bind_param('ii', $inquiryId, $itemId);
+    $qs->execute();
+    foreach ($qs->get_result()->fetch_all(MYSQLI_ASSOC) as $q) {
+        $quoteIds[] = (int)$q['id'];
+        foreach (['attachment_path', 'admin_attachment_path'] as $col) {
+            if (!empty($q[$col])) $paths[] = $q[$col];
+        }
+    }
+
+    $fileDel = $mysqli->prepare("DELETE FROM file_attachments WHERE entity_type IN ('supplier_quote','supplier_quote_admin') AND entity_id = ?");
+    $fileSel = $mysqli->prepare("SELECT file_path FROM file_attachments WHERE entity_type IN ('supplier_quote','supplier_quote_admin') AND entity_id = ?");
+    foreach ($quoteIds as $qid) {
+        $fileSel->bind_param('i', $qid);
+        $fileSel->execute();
+        foreach ($fileSel->get_result()->fetch_all(MYSQLI_ASSOC) as $f) {
+            if (!empty($f['file_path'])) $paths[] = $f['file_path'];
+        }
+        $fileDel->bind_param('i', $qid);
+        $fileDel->execute();
+    }
+
+    $mysqli->begin_transaction();
+    try {
+        $del = $mysqli->prepare("DELETE FROM quotation_items WHERE inquiry_item_id = ?");
+        $del->bind_param('i', $itemId);
+        $del->execute();
+
+        $del = $mysqli->prepare("DELETE FROM rfq_items WHERE inquiry_item_id = ?");
+        $del->bind_param('i', $itemId);
+        $del->execute();
+
+        $del = $mysqli->prepare("DELETE FROM supplier_quotations WHERE inquiry_id = ? AND inquiry_item_id = ?");
+        $del->bind_param('ii', $inquiryId, $itemId);
+        $del->execute();
+
+        $del = $mysqli->prepare("DELETE FROM inquiry_items WHERE id = ? AND inquiry_id = ?");
+        $del->bind_param('ii', $itemId, $inquiryId);
+        $del->execute();
+
+        $mysqli->commit();
+    } catch (Throwable $e) {
+        $mysqli->rollback();
+        throw $e;
+    }
+
+    delete_inquiry_files(array_values(array_unique(array_filter($paths))));
+    inquiry_refresh_authorized_total($mysqli, $inquiryId);
+    return true;
+}
+
 function inquiry_refresh_authorized_total(mysqli $mysqli, int $inquiryId): void {
     $inq = $mysqli->query("SELECT status, currency FROM inquiries WHERE id = " . $inquiryId)->fetch_assoc();
     $status = $inq['status'] ?? '';

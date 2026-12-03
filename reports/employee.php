@@ -21,11 +21,9 @@ if (!$emp) {
     exit;
 }
 
-/* Period: defaults to this month, same as the Employee-wise report. */
-$from = $_GET['from'] ?? null;
-$to   = $_GET['to'] ?? null;
-if ($from === null && $to === null) { $from = date('Y-m-01'); $to = date('Y-m-d'); }
-$from = (string)$from; $to = (string)$to;
+/* Period: empty unless the user selects dates. */
+$from = (string)($_GET['from'] ?? '');
+$to   = (string)($_GET['to'] ?? '');
 if ($from !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) $from = '';
 if ($to !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) $to = '';
 if ($from !== '' && $to !== '' && $from > $to) [$from, $to] = [$to, $from];

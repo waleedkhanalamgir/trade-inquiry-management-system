@@ -25,11 +25,6 @@ $to = $_GET['to'] ?? '';
 // Accept only real dates (YYYY-MM-DD).
 if ($from !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) $from = '';
 if ($to !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) $to = '';
-// Performance is judged per period: the employee report opens on this month.
-if ($dimension === 'employee' && !isset($_GET['from']) && !isset($_GET['to'])) {
-    $from = date('Y-m-01');
-    $to = date('Y-m-d');
-}
 if ($from !== '' && $to !== '' && $from > $to) [$from, $to] = [$to, $from];
 // Free-text search, applied to the main name column of each report.
 $q = trim((string)($_GET['q'] ?? ''));
@@ -169,11 +164,8 @@ if ($dimension === 'employee') {
     $eTypes = '';
     $eParams = [];
     $pairPeriod = emp_period_where('p.assigned_at', $from, $to, $eTypes, $eParams);
-    $quotePeriod = emp_period_where('sq.quoted_at', $from, $to, $eTypes, $eParams);
     // Admins are listed only when they actually have inquiries assigned.
-    $sql = "SELECT u.id, u.name, u.role, c.*,
-                   (SELECT COUNT(*) FROM supplier_quotations sq
-                     WHERE sq.quoted_by = u.id $quotePeriod) AS quotes
+    $sql = "SELECT u.id, u.name, u.role, c.*
             FROM users u
             LEFT JOIN (
                 SELECT p.user_id, " . emp_count_columns() . "
@@ -185,18 +177,18 @@ if ($dimension === 'employee') {
             WHERE u.is_active = 1 AND (u.role <> 'admin' OR c.assigned > 0)" . ($q !== '' ? " AND u.name LIKE ?" : '') . "
             ORDER BY u.name ASC";
     if ($q !== '') { $eTypes .= 's'; $eParams[] = $qLike; }
-    // Both period filters take the same from/to values, so their order in $eParams doesn't matter.
     $rows = reports_run($mysqli, $sql, $eTypes, $eParams);
 
     $renderCsv = function (mysqli_result $rows) {
         $out = fopen('php://output', 'w');
-        fputcsv($out, ['Employee', 'Role', 'Assigned', 'In Progress', 'Priced', 'Completed', 'Cancelled', 'Not Completed by User', 'Overdue', 'Supplier Quotes Added']);
+        fputcsv($out, ['Employee', 'Role', 'Assigned', 'In Progress', 'Priced', 'Completed', 'Cancelled', 'Not Completed by User', 'Overdue', 'Progress %']);
         while ($r = $rows->fetch_assoc()) {
+            $pct = (int)$r['assigned'] > 0 ? round((int)$r['completed'] / (int)$r['assigned'] * 100, 1) : 0;
             fputcsv($out, [$r['name'], role_label($r['role']), (int)$r['assigned'], (int)$r['in_progress'], (int)$r['priced'],
-                (int)$r['completed'], (int)$r['cancelled'], (int)$r['not_completed'], (int)$r['overdue'], (int)$r['quotes']]);
+                (int)$r['completed'], (int)$r['cancelled'], (int)$r['not_completed'], (int)$r['overdue'], $pct]);
         }
     };
-    $columns = ['Employee', 'Role', 'Assigned', 'In Progress', 'Priced', 'Completed', 'Cancelled', 'Not Completed', 'Overdue', 'Quotes Added', ''];
+    $columns = ['Employee', 'Role', 'Assigned', 'In Progress', 'Priced', 'Completed', 'Cancelled', 'Not Completed', 'Overdue', 'Progress %', ''];
 }
 
 /* ------------------------------------------------------------------
@@ -359,6 +351,7 @@ require_once __DIR__ . '/../includes/header.php';
         <?php elseif ($dimension === 'employee'): ?>
             <?php while ($r = $rows->fetch_assoc()):
                 $r += ['assigned' => 0, 'in_progress' => 0, 'priced' => 0, 'completed' => 0, 'lost' => 0, 'cancelled' => 0, 'not_completed' => 0, 'overdue' => 0];
+                $pct = (int)$r['assigned'] > 0 ? round((int)$r['completed'] / (int)$r['assigned'] * 100, 1) : 0;
                 $empUrl = APP_URL . '/reports/employee.php?id=' . (int)$r['id'] . '&from=' . urlencode($from) . '&to=' . urlencode($to);
             ?>
                 <tr>
@@ -371,7 +364,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <td><span class="status-pill status-cancelled"><?= (int)$r['cancelled'] ?></span></td>
                     <td><span class="status-pill status-not-completed"><?= (int)$r['not_completed'] ?></span></td>
                     <td><?= (int)$r['overdue'] > 0 ? '<strong style="color:var(--red);">' . (int)$r['overdue'] . '</strong>' : '0' ?></td>
-                    <td><?= (int)$r['quotes'] ?></td>
+                    <td><strong><?= h($pct) ?>%</strong></td>
                     <td class="text-right"><a class="btn btn-sm btn-outline" href="<?= h($empUrl) ?>">View</a></td>
                 </tr>
             <?php endwhile; ?>

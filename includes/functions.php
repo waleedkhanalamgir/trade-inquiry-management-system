@@ -251,15 +251,28 @@ function inquiry_scope(mysqli $mysqli): string {
     return '((i.assigned_to IS NOT NULL AND i.assigned_to <> 0 AND i.assigned_to = ' . $uid . ') OR EXISTS (SELECT 1 FROM inquiry_assignments ia WHERE ia.inquiry_id = i.id AND ia.user_id = ' . $uid . '))';
 }
 
-/** Notify every user holding a given permission about an inquiry. */
-function notify_roles(mysqli $mysqli, string $permission, ?int $inquiryId, string $templateCode, array $vars): void {
-    $roles = PERMISSIONS()[$permission] ?? [];
-    if (!$roles) return;
-    $list = implode(',', array_map(fn($r) => "'" . $mysqli->real_escape_string($r) . "'", $roles));
-    $res = $mysqli->query("SELECT id FROM users WHERE is_active = 1 AND role IN ($list)");
+/**
+ * Staff receive every in-app activity notification. Admins receive only these
+ * two workflow events, and only they get them by email as well.
+ */
+function notification_allowed(string $type): bool {
+    return in_array($type, ['price_requested', 'work_completed', 'completed'], true);
+}
+
+/** Notify every active administrator about an inquiry (in-app + email). */
+function notify_admins(mysqli $mysqli, ?int $inquiryId, string $templateCode, array $vars, ?int $skipUserId = null): void {
+    if (!notification_allowed($templateCode)) return;
+    $res = $mysqli->query("SELECT id FROM users WHERE is_active = 1 AND role = 'admin'");
     while ($row = $res->fetch_assoc()) {
-        notify_user($mysqli, (int)$row['id'], $inquiryId, $templateCode, $vars);
+        $uid = (int)$row['id'];
+        if ($skipUserId !== null && $uid === $skipUserId) continue;
+        notify_user($mysqli, $uid, $inquiryId, $templateCode, $vars);
     }
+}
+
+/** Notify administrators about an inquiry, whatever permission called us. */
+function notify_roles(mysqli $mysqli, string $permission, ?int $inquiryId, string $templateCode, array $vars): void {
+    notify_admins($mysqli, $inquiryId, $templateCode, $vars);
 }
 
 /* ---------------------------------------------------------------
@@ -382,18 +395,18 @@ function get_template(mysqli $mysqli, string $code): ?array {
  * Creates an in-app notification and sends an email via SMTP.
  */
 function notify_user(mysqli $mysqli, int $userId, ?int $inquiryId, string $templateCode, array $vars): void {
-    $tpl = get_template($mysqli, $templateCode);
-    if (!$tpl) return;
-
-    // Every template greets the recipient as "Hello {user_name}" - always use
-    // this recipient's own name, regardless of what the caller passed (callers
-    // that broadcast to several people via notify_roles() share one $vars array
-    // and cannot know each recipient's name in advance).
-    $stmt = $mysqli->prepare("SELECT name, email FROM users WHERE id = ?");
+    $stmt = $mysqli->prepare("SELECT name, email, role, is_active FROM users WHERE id = ?");
     $stmt->bind_param('i', $userId);
     $stmt->execute();
     $recipient = $stmt->get_result()->fetch_assoc();
-    if (!$recipient) return;
+    if (!$recipient || (int)$recipient['is_active'] !== 1) return;
+    $isAdmin = $recipient['role'] === 'admin';
+    // Admins receive only the two specific events; staff receive everything.
+    if ($isAdmin && !notification_allowed($templateCode)) return;
+
+    $tpl = get_template($mysqli, $templateCode);
+    if (!$tpl) return;
+
     $vars['user_name'] = $recipient['name'];
 
     // {system_ref_no} always carries the inquiry's Reference No. in every template.
@@ -412,7 +425,7 @@ function notify_user(mysqli $mysqli, int $userId, ?int $inquiryId, string $templ
     push_to_user($mysqli, $userId, push_inquiry_title($mysqli, $inquiryId), $message,
         $inquiryId ? APP_URL . '/inquiries/view.php?id=' . $inquiryId : '');
 
-    // Email via SMTP
+    // Email via SMTP: staff get every event, admins only the two specific ones.
     if ($recipient['email']) {
         require_once __DIR__ . '/mailer.php';
         send_smtp_email($recipient['email'], $subject, $message);
@@ -420,10 +433,8 @@ function notify_user(mysqli $mysqli, int $userId, ?int $inquiryId, string $templ
 }
 
 /**
- * In-app notice about something that happened on an inquiry (a message, a
- * supplier quote, an item change...). It goes to every staff member assigned
- * to the inquiry and to the admins who price it - never to the person who did
- * it. In-app only: emailing every small change would flood inboxes.
+ * In-app and email notice about an inquiry event. Staff assigned to the
+ * inquiry receive every activity; admins receive only the two specific events.
  * $skip: users already told about this through another notification.
  */
 function notify_inquiry_activity(mysqli $mysqli, int $inquiryId, int $actorId, string $type, string $message, array $skip = []): void {
@@ -434,25 +445,40 @@ function notify_inquiry_activity(mysqli $mysqli, int $inquiryId, int $actorId, s
     $st->execute();
     foreach ($st->get_result()->fetch_all(MYSQLI_ASSOC) as $r) $ids[(int)$r['uid']] = true;
 
-    $roles = PERMISSIONS()['inquiry_pricing'] ?? [];
-    if ($roles) {
-        $list = implode(',', array_map(fn($r) => "'" . $mysqli->real_escape_string($r) . "'", $roles));
-        $res = $mysqli->query("SELECT id FROM users WHERE is_active = 1 AND role IN ($list)");
+    // Admins get only the two specific events; staff get every activity.
+    if (notification_allowed($type)) {
+        $res = $mysqli->query("SELECT id FROM users WHERE is_active = 1 AND role = 'admin'");
         while ($r = $res->fetch_assoc()) $ids[(int)$r['id']] = true;
+    } else {
+        foreach (array_keys($ids) as $uid) {
+            $ur = $mysqli->prepare("SELECT role FROM users WHERE id = ? AND is_active = 1");
+            $ur->bind_param('i', $uid);
+            $ur->execute();
+            $urow = $ur->get_result()->fetch_assoc();
+            if (!$urow || $urow['role'] === 'admin') unset($ids[$uid]);
+        }
     }
 
     unset($ids[$actorId], $ids[0]);
     foreach ($skip as $s) unset($ids[(int)$s]);
     if (!$ids) return;
 
-    $ins = $mysqli->prepare("INSERT INTO notifications (user_id, inquiry_id, type, message)
-                             SELECT id, ?, ?, ? FROM users WHERE id = ? AND is_active = 1");
+    $ins = $mysqli->prepare("INSERT INTO notifications (user_id, inquiry_id, type, message) VALUES (?, ?, ?, ?)");
+    $emailStmt = $mysqli->prepare("SELECT email FROM users WHERE id = ? AND is_active = 1");
     $title = push_inquiry_title($mysqli, $inquiryId);
     $link = APP_URL . '/inquiries/view.php?id=' . $inquiryId;
     foreach (array_keys($ids) as $uid) {
-        $ins->bind_param('issi', $inquiryId, $type, $message, $uid);
+        $ins->bind_param('iiss', $uid, $inquiryId, $type, $message);
         $ins->execute();
         if ($ins->affected_rows > 0) push_to_user($mysqli, $uid, $title, $message, $link);
+
+        $emailStmt->bind_param('i', $uid);
+        $emailStmt->execute();
+        $email = (string)($emailStmt->get_result()->fetch_assoc()['email'] ?? '');
+        if ($email !== '') {
+            require_once __DIR__ . '/mailer.php';
+            send_smtp_email($email, 'IMS - ' . $title, $message . "\n\n" . $link);
+        }
     }
 }
 
