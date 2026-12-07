@@ -183,9 +183,9 @@ if ($dimension === 'employee') {
         $out = fopen('php://output', 'w');
         fputcsv($out, ['Employee', 'Role', 'Assigned', 'In Progress', 'Priced', 'Completed', 'Cancelled', 'Not Completed by User', 'Overdue', 'Progress %']);
         while ($r = $rows->fetch_assoc()) {
-            $pct = (int)$r['assigned'] > 0 ? round((int)$r['completed'] / (int)$r['assigned'] * 100, 1) : 0;
+            $pct = emp_progress($r);
             fputcsv($out, [$r['name'], role_label($r['role']), (int)$r['assigned'], (int)$r['in_progress'], (int)$r['priced'],
-                (int)$r['completed'], (int)$r['cancelled'], (int)$r['not_completed'], (int)$r['overdue'], $pct]);
+                (int)$r['completed'], (int)$r['cancelled'], (int)$r['not_completed'], (int)$r['overdue'], $pct !== null ? $pct : 0]);
         }
     };
     $columns = ['Employee', 'Role', 'Assigned', 'In Progress', 'Priced', 'Completed', 'Cancelled', 'Not Completed', 'Overdue', 'Progress %', ''];
@@ -351,7 +351,7 @@ require_once __DIR__ . '/../includes/header.php';
         <?php elseif ($dimension === 'employee'): ?>
             <?php while ($r = $rows->fetch_assoc()):
                 $r += ['assigned' => 0, 'in_progress' => 0, 'priced' => 0, 'completed' => 0, 'lost' => 0, 'cancelled' => 0, 'not_completed' => 0, 'overdue' => 0];
-                $pct = (int)$r['assigned'] > 0 ? round((int)$r['completed'] / (int)$r['assigned'] * 100, 1) : 0;
+                $pct = emp_progress($r);
                 $empUrl = APP_URL . '/reports/employee.php?id=' . (int)$r['id'] . '&from=' . urlencode($from) . '&to=' . urlencode($to);
             ?>
                 <tr>
@@ -364,7 +364,7 @@ require_once __DIR__ . '/../includes/header.php';
                     <td><span class="status-pill status-cancelled"><?= (int)$r['cancelled'] ?></span></td>
                     <td><span class="status-pill status-not-completed"><?= (int)$r['not_completed'] ?></span></td>
                     <td><?= (int)$r['overdue'] > 0 ? '<strong style="color:var(--red);">' . (int)$r['overdue'] . '</strong>' : '0' ?></td>
-                    <td><strong><?= h($pct) ?>%</strong></td>
+                    <td><strong><?= $pct !== null ? h($pct) . '%' : '—' ?></strong></td>
                     <td class="text-right"><a class="btn btn-sm btn-outline" href="<?= h($empUrl) ?>">View</a></td>
                 </tr>
             <?php endwhile; ?>

@@ -13,7 +13,7 @@
  *      Priced       = Price Awaiting, Priced, Offer Submitted  (staff work done)
  *      Completed    = Completed
  *      Closed (lost)= Cancelled, Not Completed by user
- *  - Progress % = (Priced + Completed) / (Assigned - Closed lost)
+ *  - Progress % = (Completed + Priced) / Total Assigned
  */
 
 /** Every (employee, inquiry, assigned_at) pair, de-duplicated. */
@@ -54,9 +54,9 @@ function emp_count_columns(): string {
 
 /** Progress % for a counts row, or null when there is nothing to measure. */
 function emp_progress(array $r): ?float {
-    $base = (int)$r['assigned'] - (int)$r['lost'];
+    $base = (int)$r['assigned'];
     if ($base <= 0) return null;
-    return round(((int)$r['priced'] + (int)$r['completed']) / $base * 100, 1);
+    return round(((int)$r['completed'] + (int)$r['priced']) / $base * 100, 1);
 }
 
 /** Builds "AND col >= ? AND col <= ?" for the period, adding params by reference. */
