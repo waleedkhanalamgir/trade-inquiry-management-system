@@ -218,11 +218,12 @@ $canDelete = can('inquiry_delete');
         <th>Assigned To</th>
         <th>Status</th>
         <th>Closing Date</th>
+        <th>Assignment Closing</th>
         <?php if ($canSeeReceived): ?><th>Received</th><?php endif; ?>
         <th></th>
     </tr>
     <?php if ($rows->num_rows === 0): ?>
-        <tr><td colspan="<?= 5 + ($canSeeCustomer ? 1 : 0) + ($canSeeReceived ? 1 : 0) ?>" class="text-center empty-state">No inquiries found.</td></tr>
+        <tr><td colspan="<?= 6 + ($canSeeCustomer ? 1 : 0) + ($canSeeReceived ? 1 : 0) ?>" class="text-center empty-state">No inquiries found.</td></tr>
     <?php endif; ?>
     <?php while ($r = $rows->fetch_assoc()):
         $d = deadline_status($r['closing_date'], $r['status']);
@@ -259,6 +260,7 @@ $canDelete = can('inquiry_delete');
                 <?php endif; ?>
             </td>
             <td><span class="<?= $d['class'] ?>"><?= $r['closing_date'] ? h(date('d M Y', strtotime($r['closing_date']))) : $d['label'] ?></span></td>
+            <td><?= !empty($r['assignment_closing_date']) ? h(date('d M Y H:i', strtotime($r['assignment_closing_date']))) : '-' ?></td>
             <?php if ($canSeeReceived): ?><td><?= h($r['receiving_date']) ?></td><?php endif; ?>
             <td class="text-nowrap">
                 <a class="btn btn-sm btn-primary" href="<?= APP_URL ?>/inquiries/view.php?id=<?= $r['id'] ?>"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>View</a>

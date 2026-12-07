@@ -564,7 +564,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             work_completed_at=NULL, completion_date=NULL, completed_by=NULL, completed_working_minutes=NULL,
             offer_submission_status='Not Submitted', offer_submitted_at=NULL, delivery_method=NULL,
             courier_name=NULL, courier_tracking_number=NULL, courier_slip_path=NULL,
-            price_authorized_at=NULL, price_authorized_by=NULL, authorized_price=NULL, authorized_price_unit=NULL, pricing_instructions=NULL, cancel_reason=NULL
+            price_authorized_at=NULL, price_authorized_by=NULL, authorized_price=NULL, authorized_price_unit=NULL, pricing_instructions=NULL, cancel_reason=NULL,
+            completion_result=NULL, cancel_request_reason=NULL, cancel_requested_by=NULL, cancel_requested_at=NULL
             WHERE id=?");
         $stmt->bind_param('i', $id);
         $stmt->execute();
@@ -578,7 +579,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'closing_date' => $inquiry['closing_date'] ? date('d M Y H:i', strtotime($inquiry['closing_date'])) : 'Not set',
             ]);
         }
-        flash_set('Inquiry reopened and reassigned to the same staff member.');
+        flash_set('Inquiry reopened and moved back to Assigned.');
+        header('Location: ' . APP_URL . '/inquiries/view.php?id=' . $id);
+        exit;
+    }
+
+    // ── Completion result (after completion) ────────────────────
+    if (isset($_POST['set_completion_result']) && $canReopen && $status === 'Completed') {
+        $allowed = ['Rejected Financial', 'Accepted Financial', 'Accepted', 'Rejected'];
+        $result = trim((string)($_POST['completion_result'] ?? ''));
+        if (!in_array($result, $allowed, true)) {
+            flash_set('Please select a valid status.', 'error');
+        } else {
+            $stmt = $mysqli->prepare("UPDATE inquiries SET completion_result=? WHERE id=?");
+            $stmt->bind_param('si', $result, $id);
+            $stmt->execute();
+            $inquiry['completion_result'] = $result;
+            flash_set('Inquiry status updated.');
+        }
         header('Location: ' . APP_URL . '/inquiries/view.php?id=' . $id);
         exit;
     }
@@ -701,6 +719,9 @@ $stageOrder = inquiry_stage_order();
                 <?php if ($inquiry['inquiry_type']): ?>
                     <span class="status-pill status-staff-processing"><?= h($inquiry['inquiry_type']) ?></span>
                 <?php endif; ?>
+                <?php if (!empty($inquiry['completion_result'])): ?>
+                    <span class="status-pill <?= in_array($inquiry['completion_result'], ['Accepted', 'Accepted Financial'], true) ? 'status-completed' : 'status-cancelled' ?>"><?= h($inquiry['completion_result']) ?></span>
+                <?php endif; ?>
             </div>
             <h1 class="view-title"><?= h($inquiry['inquiry_title']) ?></h1>
             <div class="inquiry-summary-line">
@@ -711,6 +732,10 @@ $stageOrder = inquiry_stage_order();
                     <span class="text-muted">Closing:</span>
                     <span class="deadline-badge <?= $remaining['class'] ?>"><?= $inquiry['closing_date'] ? h(date('d M Y H:i', strtotime($inquiry['closing_date']))) : 'Not set' ?></span>
                     <small class="text-muted"><?= $remaining['label'] ?></small>
+                </span>
+                <span>
+                    <span class="text-muted">Assignment Closing:</span>
+                    <strong><?= !empty($inquiry['assignment_closing_date']) ? h(date('d M Y H:i', strtotime($inquiry['assignment_closing_date']))) : 'Not set' ?></strong>
                 </span>
             </div>
         </div>
@@ -831,6 +856,24 @@ $stageOrder = inquiry_stage_order();
                             <input type="hidden" name="reopen" value="1">
                             <button class="btn btn-outline btn-block" type="submit">Reopen Inquiry</button>
                         </form>
+                        <?php endif; ?>
+
+                        <?php if ($status === 'Completed' && $canReopen): ?>
+                        <details class="clarification-accordion" style="margin-top:8px;">
+                            <summary class="btn-clarify-toggle">Set Completion Status<?= !empty($inquiry['completion_result']) ? ' (' . h($inquiry['completion_result']) . ')' : '' ?></summary>
+                            <form method="post" class="clarify-form">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="set_completion_result" value="1">
+                                <label style="display:block;margin-bottom:6px;font-size:.85rem;color:var(--text-muted);">Status</label>
+                                <select name="completion_result" class="form-control" required>
+                                    <option value="">Select status...</option>
+                                    <?php foreach (['Rejected Financial', 'Accepted Financial', 'Accepted', 'Rejected'] as $opt): ?>
+                                        <option value="<?= h($opt) ?>" <?= ($inquiry['completion_result'] ?? '') === $opt ? 'selected' : '' ?>><?= h($opt) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                                <button class="btn btn-primary btn-sm btn-block" type="submit" style="margin-top:8px;">Save Status</button>
+                            </form>
+                        </details>
                         <?php endif; ?>
 
                         <?php if ($canDelete): ?>
@@ -1032,6 +1075,10 @@ $stageOrder = inquiry_stage_order();
                             <div class="detail-item">
                                 <span class="d-label">Assigned Date</span>
                                 <span class="d-val"><?= $inquiry['assigned_date'] ? h(date('d M Y H:i', strtotime($inquiry['assigned_date']))) : '-' ?></span>
+                            </div>
+                            <div class="detail-item">
+                                <span class="d-label">Assignment Closing Date</span>
+                                <span class="d-val"><?= !empty($inquiry['assignment_closing_date']) ? h(date('d M Y H:i', strtotime($inquiry['assignment_closing_date']))) : '-' ?></span>
                             </div>
 
                             <?php if (can('inquiry_view_all')): ?>
