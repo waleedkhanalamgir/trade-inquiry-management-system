@@ -134,6 +134,43 @@ require_once __DIR__ . '/../includes/header.php';
     </form>
 </div>
 
+<?php
+$chartBase = max(0, (int)($stats['assigned'] ?? 0));
+$chartRows = [
+    ['label' => 'In Progress',   'count' => (int)($stats['in_progress'] ?? 0),      'color' => '#6366f1'],
+    ['label' => 'Priced',        'count' => (int)($stats['priced'] ?? 0),           'color' => '#3b82f6'],
+    ['label' => 'Completed',     'count' => (int)($stats['completed'] ?? 0),        'color' => '#16a34a'],
+    ['label' => 'Cancelled',     'count' => (int)($stats['cancelled'] ?? 0),        'color' => '#94a3b8'],
+    ['label' => 'Not Completed', 'count' => (int)($stats['not_completed'] ?? 0),    'color' => '#f59e0b'],
+];
+$openCount = (int)($stats['in_progress'] ?? 0) + (int)($stats['priced'] ?? 0);
+$closedCount = (int)($stats['completed'] ?? 0) + (int)($stats['cancelled'] ?? 0) + (int)($stats['not_completed'] ?? 0);
+?>
+<div class="card">
+    <div class="card-header" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+        <h3 class="card-title">Inquiry Status Overview</h3>
+        <span class="text-muted text-sm">Total: <strong><?= $chartBase ?></strong> &nbsp;|&nbsp; Open: <strong><?= $openCount ?></strong> &nbsp;|&nbsp; Closed: <strong><?= $closedCount ?></strong></span>
+    </div>
+    <div style="padding:10px 0 4px;">
+        <div style="display:flex;height:18px;border-radius:9px;overflow:hidden;background:#e5e7eb;">
+            <?php foreach ($chartRows as $cr):
+                $pct = $chartBase > 0 ? ($cr['count'] / $chartBase * 100) : 0;
+                if ($pct <= 0) continue; ?>
+                <div style="width:<?= h(number_format($pct, 4, '.', '')) ?>%;background:<?= h($cr['color']) ?>;" title="<?= h($cr['label']) ?>: <?= h((string)$cr['count']) ?> (<?= h(number_format($pct, 1)) ?>%)"></div>
+            <?php endforeach; ?>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;font-size:.85rem;">
+            <?php foreach ($chartRows as $cr):
+                $pct = $chartBase > 0 ? round($cr['count'] / $chartBase * 100, 1) : 0; ?>
+                <span style="display:inline-flex;align-items:center;gap:6px;">
+                    <span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:<?= h($cr['color']) ?>;"></span>
+                    <span><?= h($cr['label']) ?>: <strong><?= (int)$cr['count'] ?></strong> (<?= h(number_format($pct, 1)) ?>%)</span>
+                </span>
+            <?php endforeach; ?>
+        </div>
+    </div>
+</div>
+
 <div class="emp-stats">
     <div class="emp-stat"><span>Assigned</span><strong><?= (int)$stats['assigned'] ?></strong></div>
     <div class="emp-stat is-indigo"><span>In progress</span><strong><?= (int)$stats['in_progress'] ?></strong></div>
