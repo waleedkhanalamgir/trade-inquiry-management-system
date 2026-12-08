@@ -152,6 +152,24 @@ $usersStmt->execute();
 $userRows = $usersStmt->get_result()->fetch_all(MYSQLI_ASSOC);
 $totalUsers = count($userRows);
 
+$empStats = [];
+$pairSql = "(SELECT ia.user_id, ia.inquiry_id FROM inquiry_assignments ia
+             UNION
+             SELECT i2.assigned_to AS user_id, i2.id AS inquiry_id FROM inquiries i2
+              WHERE i2.assigned_to IS NOT NULL AND i2.assigned_to <> 0
+                AND NOT EXISTS (SELECT 1 FROM inquiry_assignments x WHERE x.inquiry_id = i2.id AND x.user_id = i2.assigned_to))";
+$statRes = $mysqli->query("SELECT p.user_id,
+        COUNT(i.id) AS assigned,
+        COALESCE(SUM(i.status = 'Completed'), 0) AS completed,
+        COALESCE(SUM(i.completion_result = 'Technically Accepted'), 0) AS tech_accepted,
+        COALESCE(SUM(i.completion_result = 'Technically Rejected'), 0) AS tech_rejected
+    FROM $pairSql p
+    JOIN inquiries i ON i.id = p.inquiry_id
+    GROUP BY p.user_id");
+if ($statRes) {
+    while ($sr = $statRes->fetch_assoc()) $empStats[(int)$sr['user_id']] = $sr;
+}
+
 function user_initials(string $name): string {
     $initials = '';
     foreach (preg_split('/\s+/', trim($name)) as $part) {
@@ -209,6 +227,10 @@ function user_initials(string $name): string {
                     <th>User</th>
                     <th>Designation</th>
                     <th>Role</th>
+                    <th>Assigned</th>
+                    <th>Completed</th>
+                    <th>Tech. Accepted</th>
+                    <th>Tech. Rejected</th>
                     <th>Status</th>
                     <th>Created</th>
                     <th class="text-right">Actions</th>
@@ -217,7 +239,7 @@ function user_initials(string $name): string {
             <tbody>
             <?php if ($totalUsers === 0): ?>
                 <tr>
-                    <td colspan="6" class="text-center empty-state">
+                    <td colspan="10" class="text-center empty-state">
                         <?php if ($searchQuery !== ''): ?>
                             No users match &ldquo;<?= h($searchQuery) ?>&rdquo;.
                         <?php else: ?>
@@ -226,7 +248,9 @@ function user_initials(string $name): string {
                     </td>
                 </tr>
             <?php endif; ?>
-            <?php foreach ($userRows as $u): ?>
+            <?php foreach ($userRows as $u):
+                $us = $empStats[(int)$u['id']] ?? ['assigned' => 0, 'completed' => 0, 'tech_accepted' => 0, 'tech_rejected' => 0];
+            ?>
                 <tr>
                     <td>
                         <div class="user-cell">
@@ -239,11 +263,16 @@ function user_initials(string $name): string {
                     </td>
                     <td><?= h($u['designation'] ?: '-') ?></td>
                     <td><span class="status-pill <?= $u['role'] === 'admin' ? 'status-assigned' : '' ?>"><?= h(role_label($u['role'])) ?></span></td>
+                    <td><?= (int)$us['assigned'] ?></td>
+                    <td><span class="status-pill status-completed"><?= (int)$us['completed'] ?></span></td>
+                    <td><span class="status-pill status-completed"><?= (int)$us['tech_accepted'] ?></span></td>
+                    <td><span class="status-pill status-cancelled"><?= (int)$us['tech_rejected'] ?></span></td>
                     <td>
                         <span class="status-pill <?= $u['is_active'] ? 'status-completed' : 'status-cancelled' ?>"><?= $u['is_active'] ? 'Active' : 'Inactive' ?></span>
                     </td>
                     <td class="text-nowrap text-muted"><?= h(date('d M Y', strtotime($u['created_at']))) ?></td>
                     <td class="text-right text-nowrap">
+                        <a href="<?= APP_URL ?>/reports/employee.php?id=<?= (int)$u['id'] ?>" class="btn btn-outline btn-sm">Report</a>
                         <a href="<?= APP_URL ?>/users/manage.php?edit=<?= (int)$u['id'] ?>" class="btn btn-outline btn-sm"
                            data-modal-open="editUserModal"
                            data-modal-title="Edit User: <?= h($u['name']) ?>"
