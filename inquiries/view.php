@@ -733,6 +733,10 @@ $stageOrder = inquiry_stage_order();
                     <span class="deadline-badge <?= $remaining['class'] ?>"><?= $inquiry['closing_date'] ? h(date('d M Y H:i', strtotime($inquiry['closing_date']))) : 'Not set' ?></span>
                     <small class="text-muted"><?= $remaining['label'] ?></small>
                 </span>
+                <span>
+                    <span class="text-muted">Assignment Closing:</span>
+                    <strong><?= !empty($inquiry['assignment_closing_date']) ? h(date('d M Y H:i', strtotime($inquiry['assignment_closing_date']))) : 'Not set' ?></strong>
+                </span>
             </div>
         </div>
         <div class="header-quick-actions">
@@ -1071,6 +1075,10 @@ $stageOrder = inquiry_stage_order();
                             <div class="detail-item">
                                 <span class="d-label">Assigned Date</span>
                                 <span class="d-val"><?= $inquiry['assigned_date'] ? h(date('d M Y H:i', strtotime($inquiry['assigned_date']))) : '-' ?></span>
+                            </div>
+                            <div class="detail-item">
+                                <span class="d-label">Assignment Closing Date</span>
+                                <span class="d-val"><?= !empty($inquiry['assignment_closing_date']) ? h(date('d M Y H:i', strtotime($inquiry['assignment_closing_date']))) : '-' ?></span>
                             </div>
 
                             <?php if (can('inquiry_view_all')): ?>

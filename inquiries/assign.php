@@ -37,8 +37,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $assignedToList = array_values(array_filter(array_map('intval', $assignedToList), function($v){ return $v > 0; }));
     $assignedToList = array_values(array_unique($assignedToList));
-    if (empty($assignedToList)) $errors[] = 'Please select at least one employee.';
+    $assignmentClosingDate = $_POST['assignment_closing_date'] ?? '';
 
+    if (empty($assignedToList)) $errors[] = 'Please select at least one employee.';
     // Validate all users
     $validUsers = [];
     if (!empty($assignedToList)) {
@@ -64,11 +65,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if (empty($errors) && !empty($validUsers)) {
+        $assignmentClosingDateSql = $assignmentClosingDate !== '' ? date('Y-m-d H:i:s', strtotime($assignmentClosingDate)) : null;
         // Keep primary assignment for backward compatibility (first assigned user)
         $primary = array_key_first($validUsers);
         if ($primary === null && !empty($assignedToList)) $primary = $assignedToList[0];
-        $stmt = $mysqli->prepare("UPDATE inquiries SET assigned_to=?, assigned_date=NOW() WHERE id=?");
-        $stmt->bind_param('ii', $primary, $id);
+        $stmt = $mysqli->prepare("UPDATE inquiries SET assigned_to=?, assigned_date=NOW(), assignment_closing_date=? WHERE id=?");
+        $stmt->bind_param('isi', $primary, $assignmentClosingDateSql, $id);
         $stmt->execute();
 
         // Sync assignments
@@ -82,7 +84,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'user_name' => $uinfo['name'],
                 'system_ref_no' => $inquiry['system_ref_no'],
                 'inquiry_title' => $inquiry['inquiry_title'],
-                'closing_date' => $inquiry['closing_date'] ? date('d M Y H:i', strtotime($inquiry['closing_date'])) : 'not set',
+                'closing_date' => $assignmentClosingDateSql ? date('d M Y H:i', strtotime($assignmentClosingDateSql)) : ($inquiry['closing_date'] ? date('d M Y H:i', strtotime($inquiry['closing_date'])) : 'not set'),
             ]);
         }
 
@@ -107,7 +109,7 @@ $users = $mysqli->query("SELECT id, name, role FROM users WHERE is_active = 1 OR
 <div class="page-header">
     <div>
         <h1 class="page-title">Assign Inquiry: <?= h(inquiry_ref($inquiry)) ?></h1>
-        <p class="page-subtitle">Set the responsible employee(s).</p>
+        <p class="page-subtitle">Set the responsible employee(s) and their assignment closing date.</p>
     </div>
     <div class="header-quick-actions">
         <a href="<?= APP_URL ?>/inquiries/view.php?id=<?= $id ?>" class="btn btn-outline btn-sm">Back to Inquiry</a>
@@ -120,7 +122,7 @@ $users = $mysqli->query("SELECT id, name, role FROM users WHERE is_active = 1 OR
         <?= csrf_field() ?>
         <input type="hidden" name="id" value="<?= $id ?>">
 
-        <div class="form-grid" style="grid-template-columns: 1fr !important; gap: 16px; align-items: end;">
+        <div class="form-grid" style="grid-template-columns: 1.7fr 1fr !important; gap: 16px; align-items: end;">
             <div class="field">
                 <label>Assign to (multiple allowed) *</label>
                 <div class="assign-dd" id="assignDropdown">
@@ -156,6 +158,12 @@ $users = $mysqli->query("SELECT id, name, role FROM users WHERE is_active = 1 OR
                         </div>
                     </div>
                 </div>
+            </div>
+            <div class="field">
+                <label>Assignment Closing Date</label>
+                <input type="datetime-local" name="assignment_closing_date"
+                       value="<?= h(!empty($inquiry['assignment_closing_date']) ? date('Y-m-d\TH:i', strtotime($inquiry['assignment_closing_date'])) : '') ?>">
+                <small class="text-muted">Admin-set due date/time for the assigned staff.</small>
             </div>
         </div>
         <script>

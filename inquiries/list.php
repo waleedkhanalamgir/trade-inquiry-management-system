@@ -217,13 +217,14 @@ $canDelete = can('inquiry_delete');
         <?php if ($canSeeCustomer): ?><th>Customer</th><?php endif; ?>
         <th>Assigned To</th>
         <th>Assigned Date</th>
+        <th>Assignment Closing</th>
         <th>Status</th>
         <th>Closing Date</th>
         <?php if ($canSeeReceived): ?><th>Received</th><?php endif; ?>
         <th></th>
     </tr>
     <?php if ($rows->num_rows === 0): ?>
-        <tr><td colspan="<?= 6 + ($canSeeCustomer ? 1 : 0) + ($canSeeReceived ? 1 : 0) ?>" class="text-center empty-state">No inquiries found.</td></tr>
+        <tr><td colspan="<?= 7 + ($canSeeCustomer ? 1 : 0) + ($canSeeReceived ? 1 : 0) ?>" class="text-center empty-state">No inquiries found.</td></tr>
     <?php endif; ?>
     <?php while ($r = $rows->fetch_assoc()):
         $d = deadline_status($r['closing_date'], $r['status']);
@@ -251,6 +252,7 @@ $canDelete = can('inquiry_delete');
                 echo !empty($alist) ? h(implode(', ', $alist)) : 'Unassigned';
             ?></td>
             <td><?= !empty($r['assigned_date']) ? h(date('d M Y H:i', strtotime($r['assigned_date']))) : '-' ?></td>
+            <td><?= !empty($r['assignment_closing_date']) ? h(date('d M Y H:i', strtotime($r['assignment_closing_date']))) : '-' ?></td>
             <td>
                 <span class="status-pill <?= status_class($r['status']) ?>"><?= h($r['status']) ?></span>
                 <?php if ($r['status'] === 'Price Awaiting' && !empty($r['price_requested_name'])): ?>
