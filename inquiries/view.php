@@ -586,7 +586,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // ── Completion result (after completion) ────────────────────
     if (isset($_POST['set_completion_result']) && $canReopen && $status === 'Completed') {
-        $allowed = ['Rejected Financial', 'Accepted Financial', 'Accepted', 'Rejected'];
+        $allowed = ['Technically Accepted', 'Technically Rejected'];
         $result = trim((string)($_POST['completion_result'] ?? ''));
         if (!in_array($result, $allowed, true)) {
             flash_set('Please select a valid status.', 'error');
@@ -720,7 +720,7 @@ $stageOrder = inquiry_stage_order();
                     <span class="status-pill status-staff-processing"><?= h($inquiry['inquiry_type']) ?></span>
                 <?php endif; ?>
                 <?php if (!empty($inquiry['completion_result'])): ?>
-                    <span class="status-pill <?= in_array($inquiry['completion_result'], ['Accepted', 'Accepted Financial'], true) ? 'status-completed' : 'status-cancelled' ?>"><?= h($inquiry['completion_result']) ?></span>
+                    <span class="status-pill <?= $inquiry['completion_result'] === 'Technically Accepted' ? 'status-completed' : 'status-cancelled' ?>"><?= h($inquiry['completion_result']) ?></span>
                 <?php endif; ?>
             </div>
             <h1 class="view-title"><?= h($inquiry['inquiry_title']) ?></h1>
@@ -867,7 +867,7 @@ $stageOrder = inquiry_stage_order();
                                 <label style="display:block;margin-bottom:6px;font-size:.85rem;color:var(--text-muted);">Status</label>
                                 <select name="completion_result" class="form-control" required>
                                     <option value="">Select status...</option>
-                                    <?php foreach (['Rejected Financial', 'Accepted Financial', 'Accepted', 'Rejected'] as $opt): ?>
+                                    <?php foreach (['Technically Accepted', 'Technically Rejected'] as $opt): ?>
                                         <option value="<?= h($opt) ?>" <?= ($inquiry['completion_result'] ?? '') === $opt ? 'selected' : '' ?>><?= h($opt) ?></option>
                                     <?php endforeach; ?>
                                 </select>
