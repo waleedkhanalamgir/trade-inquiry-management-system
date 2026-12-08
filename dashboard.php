@@ -49,7 +49,7 @@ $grandTotal = array_sum($statusCounts);
 
 // Inquiries by closing date (upcoming)
 $canSeeCustomer = can('customer_identity');
-$sql = "SELECT i.id, COALESCE(NULLIF(i.tender_reference_no, ''), i.system_ref_no) AS system_ref_no, i.inquiry_title, i.status, i.closing_date, i.assignment_closing_date, i.assigned_to,
+$sql = "SELECT i.id, COALESCE(NULLIF(i.tender_reference_no, ''), i.system_ref_no) AS system_ref_no, i.inquiry_title, i.status, i.closing_date, i.assigned_to,
                u.name AS assigned_name, u.email AS assigned_email, cu.name AS customer_name
         FROM inquiries i
         LEFT JOIN users u ON u.id = i.assigned_to
@@ -263,13 +263,12 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
                         <?php if ($canSeeCustomer): ?><th>Customer</th><?php endif; ?>
                         <th>Status</th>
                         <th>Closing Date</th>
-                        <th>Assignment Closing</th>
                         <th class="text-right">Action</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if ($rows->num_rows === 0): ?>
-                        <tr><td colspan="<?= $canSeeCustomer ? 6 : 5 ?>" class="text-center empty-state">No inquiries found.</td></tr>
+                        <tr><td colspan="<?= $canSeeCustomer ? 5 : 4 ?>" class="text-center empty-state">No inquiries found.</td></tr>
                     <?php endif; ?>
                     <?php while ($r = $rows->fetch_assoc()):
                         $d = deadline_status($r['closing_date'], $r['status']);
@@ -300,7 +299,6 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
                                     <div class="dl-countdown" data-due="<?= strtotime($r['closing_date']) ?>"></div>
                                 <?php endif; ?>
                             </td>
-                            <td><?= !empty($r['assignment_closing_date']) ? h(date('d M Y H:i', strtotime($r['assignment_closing_date']))) : '-' ?></td>
                             <td class="text-right">
                                 <a href="<?= APP_URL ?>/inquiries/view.php?id=<?= $r['id'] ?>" class="btn btn-sm btn-primary"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>View</a>
                             </td>
