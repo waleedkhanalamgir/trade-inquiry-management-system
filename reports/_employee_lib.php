@@ -48,6 +48,8 @@ function emp_count_columns(): string {
             COALESCE(SUM(i.status IN ($lost)), 0)   AS lost,
             COALESCE(SUM(i.status = 'Cancelled'), 0) AS cancelled,
             COALESCE(SUM(i.status = 'Not Completed by user'), 0) AS not_completed,
+            COALESCE(SUM(i.completion_result = 'Technically Accepted'), 0) AS tech_accepted,
+            COALESCE(SUM(i.completion_result = 'Technically Rejected'), 0) AS tech_rejected,
             COALESCE(SUM(i.status NOT IN ('Completed', $lost)
                          AND i.closing_date IS NOT NULL AND i.closing_date < NOW()), 0) AS overdue";
 }

@@ -156,15 +156,17 @@ foreach ($chartRows as $cr) {
 }
 $donutBg = $chartBase > 0 && $acc > 0 ? 'conic-gradient(' . implode(', ', $donutStops) . ')' : 'conic-gradient(#e5e7eb 0 100%)';
 $allStatuses = [
-    ['label' => 'Total Assigned',  'count' => $chartBase,    'color' => '#0f172a'],
-    ['label' => 'Open',            'count' => $openCount,    'color' => '#2563eb'],
-    ['label' => 'In Progress',     'count' => (int)($stats['in_progress'] ?? 0),   'color' => '#6366f1'],
-    ['label' => 'Priced',          'count' => (int)($stats['priced'] ?? 0),        'color' => '#3b82f6'],
-    ['label' => 'Completed',       'count' => (int)($stats['completed'] ?? 0),     'color' => '#16a34a'],
-    ['label' => 'Closed',          'count' => $closedCount,  'color' => '#64748b'],
-    ['label' => 'Cancelled',       'count' => (int)($stats['cancelled'] ?? 0),     'color' => '#94a3b8'],
-    ['label' => 'Not Completed',   'count' => (int)($stats['not_completed'] ?? 0), 'color' => '#f59e0b'],
-    ['label' => 'Overdue',         'count' => $overdueCount, 'color' => '#dc2626'],
+    ['label' => 'Total Assigned',      'count' => $chartBase,    'color' => '#0f172a'],
+    ['label' => 'Open',                'count' => $openCount,    'color' => '#2563eb'],
+    ['label' => 'In Progress',         'count' => (int)($stats['in_progress'] ?? 0),   'color' => '#6366f1'],
+    ['label' => 'Priced',              'count' => (int)($stats['priced'] ?? 0),        'color' => '#3b82f6'],
+    ['label' => 'Completed',           'count' => (int)($stats['completed'] ?? 0),     'color' => '#16a34a'],
+    ['label' => 'Technically Accepted','count' => (int)($stats['tech_accepted'] ?? 0), 'color' => '#059669'],
+    ['label' => 'Technically Rejected','count' => (int)($stats['tech_rejected'] ?? 0), 'color' => '#dc2626'],
+    ['label' => 'Closed',              'count' => $closedCount,  'color' => '#64748b'],
+    ['label' => 'Cancelled',           'count' => (int)($stats['cancelled'] ?? 0),     'color' => '#94a3b8'],
+    ['label' => 'Not Completed',       'count' => (int)($stats['not_completed'] ?? 0), 'color' => '#f59e0b'],
+    ['label' => 'Overdue',             'count' => $overdueCount, 'color' => '#b91c1c'],
 ];
 ?>
 <div class="card">
@@ -210,6 +212,8 @@ $allStatuses = [
     <div class="emp-stat is-indigo"><span>In progress</span><strong><?= (int)$stats['in_progress'] ?></strong></div>
     <div class="emp-stat is-blue"><span>Priced</span><strong><?= (int)$stats['priced'] ?></strong></div>
     <div class="emp-stat is-green"><span>Completed</span><strong><?= (int)$stats['completed'] ?></strong></div>
+    <div class="emp-stat is-green"><span>Tech. Accepted</span><strong><?= (int)($stats['tech_accepted'] ?? 0) ?></strong></div>
+    <div class="emp-stat is-red"><span>Tech. Rejected</span><strong><?= (int)($stats['tech_rejected'] ?? 0) ?></strong></div>
     <div class="emp-stat is-grey"><span>Cancelled</span><strong><?= (int)$stats['cancelled'] ?></strong></div>
     <div class="emp-stat is-orange"><span>Not Completed by User</span><strong><?= (int)$stats['not_completed'] ?></strong></div>
     <div class="emp-stat is-red"><span>Overdue</span><strong><?= (int)$stats['overdue'] ?></strong></div>

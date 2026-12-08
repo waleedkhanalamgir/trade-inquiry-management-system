@@ -181,14 +181,14 @@ if ($dimension === 'employee') {
 
     $renderCsv = function (mysqli_result $rows) {
         $out = fopen('php://output', 'w');
-        fputcsv($out, ['Employee', 'Role', 'Assigned', 'In Progress', 'Priced', 'Completed', 'Cancelled', 'Not Completed by User', 'Overdue', 'Progress %']);
+        fputcsv($out, ['Employee', 'Role', 'Assigned', 'In Progress', 'Priced', 'Completed', 'Tech. Accepted', 'Tech. Rejected', 'Cancelled', 'Not Completed by User', 'Overdue', 'Progress %']);
         while ($r = $rows->fetch_assoc()) {
             $pct = emp_progress($r);
             fputcsv($out, [$r['name'], role_label($r['role']), (int)$r['assigned'], (int)$r['in_progress'], (int)$r['priced'],
-                (int)$r['completed'], (int)$r['cancelled'], (int)$r['not_completed'], (int)$r['overdue'], $pct !== null ? $pct : 0]);
+                (int)$r['completed'], (int)($r['tech_accepted'] ?? 0), (int)($r['tech_rejected'] ?? 0), (int)$r['cancelled'], (int)$r['not_completed'], (int)$r['overdue'], $pct !== null ? $pct : 0]);
         }
     };
-    $columns = ['Employee', 'Role', 'Assigned', 'In Progress', 'Priced', 'Completed', 'Cancelled', 'Not Completed', 'Overdue', 'Progress %', ''];
+    $columns = ['Employee', 'Role', 'Assigned', 'In Progress', 'Priced', 'Completed', 'Tech. Accepted', 'Tech. Rejected', 'Cancelled', 'Not Completed', 'Overdue', 'Progress %', ''];
 }
 
 /* ------------------------------------------------------------------
@@ -350,7 +350,7 @@ require_once __DIR__ . '/../includes/header.php';
 
         <?php elseif ($dimension === 'employee'): ?>
             <?php while ($r = $rows->fetch_assoc()):
-                $r += ['assigned' => 0, 'in_progress' => 0, 'priced' => 0, 'completed' => 0, 'lost' => 0, 'cancelled' => 0, 'not_completed' => 0, 'overdue' => 0];
+                $r += ['assigned' => 0, 'in_progress' => 0, 'priced' => 0, 'completed' => 0, 'lost' => 0, 'cancelled' => 0, 'not_completed' => 0, 'overdue' => 0, 'tech_accepted' => 0, 'tech_rejected' => 0];
                 $pct = emp_progress($r);
                 $empUrl = APP_URL . '/reports/employee.php?id=' . (int)$r['id'] . '&from=' . urlencode($from) . '&to=' . urlencode($to);
             ?>
@@ -361,6 +361,8 @@ require_once __DIR__ . '/../includes/header.php';
                     <td><span class="status-pill status-staff-processing"><?= (int)$r['in_progress'] ?></span></td>
                     <td><span class="status-pill status-priced"><?= (int)$r['priced'] ?></span></td>
                     <td><span class="status-pill status-completed"><?= (int)$r['completed'] ?></span></td>
+                    <td><span class="status-pill status-completed"><?= (int)$r['tech_accepted'] ?></span></td>
+                    <td><span class="status-pill status-cancelled"><?= (int)$r['tech_rejected'] ?></span></td>
                     <td><span class="status-pill status-cancelled"><?= (int)$r['cancelled'] ?></span></td>
                     <td><span class="status-pill status-not-completed"><?= (int)$r['not_completed'] ?></span></td>
                     <td><?= (int)$r['overdue'] > 0 ? '<strong style="color:var(--red);">' . (int)$r['overdue'] . '</strong>' : '0' ?></td>
