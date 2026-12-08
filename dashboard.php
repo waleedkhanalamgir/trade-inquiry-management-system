@@ -261,7 +261,6 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
                     <tr>
                         <th>Title / Ref No.</th>
                         <?php if ($canSeeCustomer): ?><th>Customer</th><?php endif; ?>
-                        <th>Assigned Date</th>
                         <th>Assignment Closing</th>
                         <th>Status</th>
                         <th>Closing Date</th>
@@ -270,7 +269,7 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
                 </thead>
                 <tbody>
                     <?php if ($rows->num_rows === 0): ?>
-                        <tr><td colspan="<?= $canSeeCustomer ? 7 : 6 ?>" class="text-center empty-state">No inquiries found.</td></tr>
+                        <tr><td colspan="<?= $canSeeCustomer ? 6 : 5 ?>" class="text-center empty-state">No inquiries found.</td></tr>
                     <?php endif; ?>
                     <?php while ($r = $rows->fetch_assoc()):
                         $d = deadline_status($r['closing_date'], $r['status']);
@@ -292,7 +291,6 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
                                 </div>
                             </td>
                             <?php endif; ?>
-                            <td><?= !empty($r['assigned_date']) ? h(date('d M Y H:i', strtotime($r['assigned_date']))) : '-' ?></td>
                             <td><?= !empty($r['assignment_closing_date']) ? h(date('d M Y H:i', strtotime($r['assignment_closing_date']))) : '-' ?></td>
                             <td><span class="status-pill <?= status_class($r['status']) ?>"><?= h($r['status']) ?></span></td>
                             <td>

@@ -1073,10 +1073,6 @@ $stageOrder = inquiry_stage_order();
                                 </span>
                             </div>
                             <div class="detail-item">
-                                <span class="d-label">Assigned Date</span>
-                                <span class="d-val"><?= $inquiry['assigned_date'] ? h(date('d M Y H:i', strtotime($inquiry['assigned_date']))) : '-' ?></span>
-                            </div>
-                            <div class="detail-item">
                                 <span class="d-label">Assignment Closing Date</span>
                                 <span class="d-val"><?= !empty($inquiry['assignment_closing_date']) ? h(date('d M Y H:i', strtotime($inquiry['assignment_closing_date']))) : '-' ?></span>
                             </div>
