@@ -181,24 +181,6 @@ require_once __DIR__ . '/../includes/header.php';
     <?php endif; ?>
 </div>
 
-<div class="card">
-    <div class="card-header"><h3 class="card-title">Recent activity</h3></div>
-    <?php if (!$activity): ?>
-        <p class="text-muted" style="padding:12px 0;">No status changes by <?= h($emp['name']) ?> in this period.</p>
-    <?php else: ?>
-    <ul class="emp-activity">
-        <?php foreach ($activity as $a): ?>
-            <li>
-                <span class="emp-activity-time"><?= h(date('d M Y H:i', strtotime($a['changed_at']))) ?></span>
-                <a href="<?= APP_URL ?>/inquiries/view.php?id=<?= (int)$a['inquiry_id'] ?>"><?= h($a['inquiry_title']) ?></a>
-                <small class="text-muted">(<?= h($a['ref_no']) ?>)</small>
-                &mdash;
-                <?php if ($a['old_status']): ?><span class="status-pill <?= status_class($a['old_status']) ?>"><?= h($a['old_status']) ?></span> &rarr;<?php endif; ?>
-                <span class="status-pill <?= status_class($a['new_status']) ?>"><?= h($a['new_status']) ?></span>
-            </li>
-        <?php endforeach; ?>
-    </ul>
-    <?php endif; ?>
-</div>
+
 
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>
