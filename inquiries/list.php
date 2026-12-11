@@ -38,6 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['start_processing']) &
 
 $scopeWhere = inquiry_scope($mysqli);
 $statusFilter = $_GET['status'] ?? '';
+$completionFilter = trim((string)($_GET['completion_result'] ?? ''));
 $assignedFilter = (int)($_GET['assigned_to'] ?? 0);
 $searchQuery = trim($_GET['q'] ?? '');
 // Date range on the inquiry's received/created date; only real YYYY-MM-DD dates are used.
@@ -69,6 +70,14 @@ if ($statusFilter === CANCEL_REQUEST_FILTER) {
     $dataSql .= " AND i.status = ?";
     $params[] = $statusFilter;
     $types .= 's';
+}
+if (in_array($completionFilter, ['Technically Accepted', 'Technically Rejected'], true)) {
+    $countSql .= " AND i.completion_result = ?";
+    $dataSql .= " AND i.completion_result = ?";
+    $params[] = $completionFilter;
+    $types .= 's';
+} else {
+    $completionFilter = '';
 }
 if ($assignedFilter > 0) {
     $countSql .= " AND (i.assigned_to = ? OR EXISTS (SELECT 1 FROM inquiry_assignments ia WHERE ia.inquiry_id = i.id AND ia.user_id = ?))";
@@ -156,6 +165,7 @@ if ($uRes) {
 // The original receiving date is admin-only; staff never see the column.
 $canSeeReceived = can('inquiry_receiving_date');
 $canDelete = can('inquiry_delete');
+$canSeeClosingDate = is_admin();
 ?>
 <div class="page-header">
     <div>
@@ -181,6 +191,14 @@ $canDelete = can('inquiry_delete');
                 <?php if (can('inquiry_cancel') || can('inquiry_cancel_request')): ?>
                     <option value="<?= h(CANCEL_REQUEST_FILTER) ?>" <?= $statusFilter === CANCEL_REQUEST_FILTER ? 'selected' : '' ?>><?= h(CANCEL_REQUEST_FILTER) ?></option>
                 <?php endif; ?>
+            </select>
+        </div>
+        <div style="flex:1; min-width:180px;">
+            <label>Completion result</label>
+            <select name="completion_result" onchange="this.form.requestSubmit()">
+                <option value="">All</option>
+                <option value="Technically Accepted" <?= $completionFilter === 'Technically Accepted' ? 'selected' : '' ?>>Technically Accepted</option>
+                <option value="Technically Rejected" <?= $completionFilter === 'Technically Rejected' ? 'selected' : '' ?>>Technically Rejected</option>
             </select>
         </div>
         <div style="flex:1; min-width:180px;">
@@ -218,12 +236,12 @@ $canDelete = can('inquiry_delete');
         <th>Assigned To</th>
         <th>Assignment Closing</th>
         <th>Status</th>
-        <th>Closing Date</th>
+        <?php if ($canSeeClosingDate): ?><th>Closing Date</th><?php endif; ?>
         <?php if ($canSeeReceived): ?><th>Received</th><?php endif; ?>
         <th></th>
     </tr>
     <?php if ($rows->num_rows === 0): ?>
-        <tr><td colspan="<?= 6 + ($canSeeCustomer ? 1 : 0) + ($canSeeReceived ? 1 : 0) ?>" class="text-center empty-state">No inquiries found.</td></tr>
+        <tr><td colspan="<?= 5 + ($canSeeCustomer ? 1 : 0) + ($canSeeReceived ? 1 : 0) + ($canSeeClosingDate ? 1 : 0) ?>" class="text-center empty-state">No inquiries found.</td></tr>
     <?php endif; ?>
     <?php while ($r = $rows->fetch_assoc()):
         $d = deadline_status($r['closing_date'], $r['status']);
@@ -253,6 +271,9 @@ $canDelete = can('inquiry_delete');
             <td><?= !empty($r['assignment_closing_date']) ? h(date('d M Y H:i', strtotime($r['assignment_closing_date']))) : '-' ?></td>
             <td>
                 <span class="status-pill <?= status_class($r['status']) ?>"><?= h($r['status']) ?></span>
+                <?php if (!empty($r['completion_result'])): ?>
+                    <span class="status-pill <?= $r['completion_result'] === 'Technically Accepted' ? 'status-completed' : 'status-cancelled' ?>" style="display:inline-block; margin-top:4px;"><?= h($r['completion_result']) ?></span>
+                <?php endif; ?>
                 <?php if ($r['status'] === 'Price Awaiting' && !empty($r['price_requested_name'])): ?>
                     <small style="display:block; margin-top:4px;">by <?= h($r['price_requested_name']) ?></small>
                 <?php endif; ?>
@@ -260,7 +281,7 @@ $canDelete = can('inquiry_delete');
                     <span class="status-pill status-cancelled" style="display:inline-block; margin-top:4px;" title="<?= h($r['cancel_request_reason']) ?>">Cancellation requested</span>
                 <?php endif; ?>
             </td>
-            <td><span class="<?= $d['class'] ?>"><?= $r['closing_date'] ? h(date('d M Y', strtotime($r['closing_date']))) : $d['label'] ?></span></td>
+            <?php if ($canSeeClosingDate): ?><td><span class="<?= $d['class'] ?>"><?= $r['closing_date'] ? h(date('d M Y', strtotime($r['closing_date']))) : $d['label'] ?></span></td><?php endif; ?>
             <?php if ($canSeeReceived): ?><td><?= h($r['receiving_date']) ?></td><?php endif; ?>
             <td class="text-nowrap">
                 <a class="btn btn-sm btn-primary" href="<?= APP_URL ?>/inquiries/view.php?id=<?= $r['id'] ?>"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>View</a>

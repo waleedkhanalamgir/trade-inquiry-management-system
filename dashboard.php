@@ -46,6 +46,8 @@ foreach ($statuses as $s) {
     $statusCounts[$s] = (int)$mysqli->query("SELECT COUNT(*) c FROM inquiries i WHERE $scopeWhere AND i.status = '" . $mysqli->real_escape_string($s) . "'")->fetch_assoc()['c'];
 }
 $grandTotal = array_sum($statusCounts);
+$techAccepted = (int)$mysqli->query("SELECT COUNT(*) c FROM inquiries i WHERE $scopeWhere AND i.completion_result = 'Technically Accepted'")->fetch_assoc()['c'];
+$techRejected = (int)$mysqli->query("SELECT COUNT(*) c FROM inquiries i WHERE $scopeWhere AND i.completion_result = 'Technically Rejected'")->fetch_assoc()['c'];
 
 // Inquiries by closing date (upcoming)
 $canSeeCustomer = can('customer_identity');
@@ -211,6 +213,22 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
                         </div>
                     </a>
                 <?php endforeach; ?>
+                <?php $taPct = $grandTotal > 0 ? round(($techAccepted / $grandTotal) * 100, 1) : 0; ?>
+                <a class="status-card" href="<?= APP_URL ?>/inquiries/list.php?completion_result=<?= urlencode('Technically Accepted') ?>" title="View Technically Accepted inquiries">
+                    <span class="status-pill status-completed">Technically Accepted</span>
+                    <div class="sc-bottom">
+                        <span class="sc-num"><?= number_format($techAccepted) ?></span>
+                        <span class="sc-pct"><?= $taPct ?>%</span>
+                    </div>
+                </a>
+                <?php $trPct = $grandTotal > 0 ? round(($techRejected / $grandTotal) * 100, 1) : 0; ?>
+                <a class="status-card" href="<?= APP_URL ?>/inquiries/list.php?completion_result=<?= urlencode('Technically Rejected') ?>" title="View Technically Rejected inquiries">
+                    <span class="status-pill status-cancelled">Technically Rejected</span>
+                    <div class="sc-bottom">
+                        <span class="sc-num"><?= number_format($techRejected) ?></span>
+                        <span class="sc-pct"><?= $trPct ?>%</span>
+                    </div>
+                </a>
             </div>
         </div>
     </div>
@@ -263,13 +281,13 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
                         <?php if ($canSeeCustomer): ?><th>Customer</th><?php endif; ?>
                         <th>Assignment Closing</th>
                         <th>Status</th>
-                        <th>Closing Date</th>
+                        <?php if (is_admin()): ?><th>Closing Date</th><?php endif; ?>
                         <th class="text-right">Action</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if ($rows->num_rows === 0): ?>
-                        <tr><td colspan="<?= $canSeeCustomer ? 6 : 5 ?>" class="text-center empty-state">No inquiries found.</td></tr>
+                        <tr><td colspan="<?= ($canSeeCustomer ? 5 : 4) + (is_admin() ? 1 : 0) ?>" class="text-center empty-state">No inquiries found.</td></tr>
                     <?php endif; ?>
                     <?php while ($r = $rows->fetch_assoc()):
                         $d = deadline_status($r['closing_date'], $r['status']);
@@ -293,6 +311,7 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
                             <?php endif; ?>
                             <td><?= !empty($r['assignment_closing_date']) ? h(date('d M Y H:i', strtotime($r['assignment_closing_date']))) : '-' ?></td>
                             <td><span class="status-pill <?= status_class($r['status']) ?>"><?= h($r['status']) ?></span></td>
+                            <?php if (is_admin()): ?>
                             <td>
                                 <div class="deadline-wrapper <?= $d['class'] ?>">
                                     <span><?= $r['closing_date'] ? h(date('d M Y H:i', strtotime($r['closing_date']))) . ' &bull; ' . $d['label'] : $d['label'] ?></span>
@@ -301,6 +320,7 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
                                     <div class="dl-countdown" data-due="<?= strtotime($r['closing_date']) ?>"></div>
                                 <?php endif; ?>
                             </td>
+                            <?php endif; ?>
                             <td class="text-right">
                                 <a href="<?= APP_URL ?>/inquiries/view.php?id=<?= $r['id'] ?>" class="btn btn-sm btn-primary"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>View</a>
                             </td>

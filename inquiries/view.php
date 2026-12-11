@@ -728,11 +728,13 @@ $stageOrder = inquiry_stage_order();
                 <?php if ($canSeeCustomer): ?>
                     <span><span class="text-muted">Customer:</span> <strong><?= h($inquiry['customer_name'] ?? '-') ?></strong></span>
                 <?php endif; ?>
+                <?php if (is_admin()): ?>
                 <span>
                     <span class="text-muted">Closing:</span>
                     <span class="deadline-badge <?= $remaining['class'] ?>"><?= $inquiry['closing_date'] ? h(date('d M Y H:i', strtotime($inquiry['closing_date']))) : 'Not set' ?></span>
                     <small class="text-muted"><?= $remaining['label'] ?></small>
                 </span>
+                <?php endif; ?>
                 <span>
                     <span class="text-muted">Assignment Closing:</span>
                     <strong><?= !empty($inquiry['assignment_closing_date']) ? h(date('d M Y H:i', strtotime($inquiry['assignment_closing_date']))) : 'Not set' ?></strong>
@@ -1037,6 +1039,7 @@ $stageOrder = inquiry_stage_order();
                                 <span class="d-val"><?= h($inquiry['tender_reference_no']) ?></span>
                             </div>
                             <?php endif; ?>
+                            <?php if (is_admin()): ?>
                             <div class="detail-item">
                                 <span class="d-label">Closing Date</span>
                                 <span class="d-val">
@@ -1046,6 +1049,7 @@ $stageOrder = inquiry_stage_order();
                                     <span style="margin-left:6px; font-size:0.82em; color:var(--text-muted);"><?= $remaining['label'] ?></span>
                                 </span>
                             </div>
+                            <?php endif; ?>
                             <div class="detail-item">
                                 <span class="d-label">Currency</span>
                                 <span class="d-val"><?= h($inquiry['currency']) ?></span>
@@ -1346,6 +1350,7 @@ $stageOrder = inquiry_stage_order();
                                         <th>Product</th>
                                         <th class="text-right">Qty</th>
                                         <th>Unit</th>
+                                        <th>Base</th>
                                         <th class="text-right">Unit Price</th>
                                         <th class="text-right">Total</th>
                                         <th>Note</th>
@@ -1360,7 +1365,7 @@ $stageOrder = inquiry_stage_order();
                                 <?php if (!$supplierQuoteRows): ?>
                                 <tbody>
                                     <tr>
-                                        <td colspan="13" class="text-center empty-state">
+                                        <td colspan="14" class="text-center empty-state">
                                             <?= (int)$supplierQuoteStats['products_total'] === 0
                                                 ? 'No product lines on this inquiry yet.'
                                                 : 'No supplier quotations recorded yet.' ?>
@@ -1409,6 +1414,7 @@ $stageOrder = inquiry_stage_order();
                                         </td>
                                         <td class="text-right text-nowrap"><?= h(money((float)$sqRow['quantity'])) ?></td>
                                         <td><?= h($quoteUnit !== '' ? $quoteUnit : '-') ?></td>
+                                        <td><?= h(strtoupper((string)($sqRow['price_basis'] ?? '')) ?: 'EXW') ?></td>
                                         <td class="text-right text-nowrap"><?= h($sqRow['currency']) ?> <?= h(money((float)$sqRow['quoted_price'])) ?>
                                             <?php if (!empty($sqRow['quoted_by_name'])): ?>
                                                 <small class="text-muted" style="display:block;" title="<?= !empty($sqRow['quoted_at']) ? h(date('d M Y H:i', strtotime($sqRow['quoted_at']))) : '' ?>">by <?= h($sqRow['quoted_by_name']) ?></small>
@@ -1493,7 +1499,7 @@ $stageOrder = inquiry_stage_order();
                                 <?php endforeach; ?>
                                 <tbody>
                                     <tr id="supplierQuoteFilterEmpty" style="display:none;">
-                                        <td colspan="13" class="text-center empty-state">No supplier quotations for this product.</td>
+                                        <td colspan="14" class="text-center empty-state">No supplier quotations for this product.</td>
                                     </tr>
                                 </tbody>
                             </table>
