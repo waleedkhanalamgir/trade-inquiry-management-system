@@ -40,6 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $assignmentClosingDate = $_POST['assignment_closing_date'] ?? '';
 
     if (empty($assignedToList)) $errors[] = 'Please select at least one employee.';
+    if (trim($assignmentClosingDate) === '') $errors[] = 'Assignment closing date is required.';
     // Validate all users
     $validUsers = [];
     if (!empty($assignedToList)) {
@@ -160,8 +161,8 @@ $users = $mysqli->query("SELECT id, name, role FROM users WHERE is_active = 1 OR
                 </div>
             </div>
             <div class="field">
-                <label>Assignment Closing Date</label>
-                <input type="datetime-local" name="assignment_closing_date"
+                <label>Assignment Closing Date *</label>
+                <input type="datetime-local" name="assignment_closing_date" required
                        value="<?= h(!empty($inquiry['assignment_closing_date']) ? date('Y-m-d\TH:i', strtotime($inquiry['assignment_closing_date'])) : '') ?>">
                 <small class="text-muted">Admin-set due date/time for the assigned staff.</small>
             </div>
