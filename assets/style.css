@@ -1824,6 +1824,10 @@ body.modal-open { overflow: hidden; }
 
 /* Multi-file attachment picker */
 .mf-input { max-width: 100%; }
+.mf { border: 2px dashed transparent; border-radius: 8px; transition: border-color .15s, background .15s; }
+.mf.mf-drag { border-color: #2563eb; background: rgba(37,99,235,0.08); }
+.mf-hint { font-size: 0.78rem; color: #64748b; margin-top: 2px; }
+.msg-attach .mf-hint { display: none; }
 .mf-msg { color: #dc2626; font-size: 0.8rem; margin-top: 4px; }
 .mf-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
 .mf-list:empty { display: none; }

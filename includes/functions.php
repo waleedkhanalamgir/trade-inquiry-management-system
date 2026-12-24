@@ -930,6 +930,7 @@ function attachment_picker(string $name, string $accept, array $existing = [], b
     return '<div class="mf" data-mf data-max="' . MAX_ATTACHMENTS . '" data-existing="' . h(json_encode($existing, JSON_UNESCAPED_UNICODE)) . '">'
         . '<input type="file" class="mf-input" name="' . h($name) . '[]" multiple accept="' . h($accept) . '"'
         . ($id !== '' ? ' id="' . h($id) . '"' : '') . ($required ? ' required' : '') . '>'
+        . '<div class="mf-hint">or drag &amp; drop files here</div>'
         . '<div class="mf-msg" hidden></div><div class="mf-list"></div></div>';
 }
 

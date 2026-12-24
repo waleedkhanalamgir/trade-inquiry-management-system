@@ -100,20 +100,72 @@
         msg.hidden = !text;
     }
 
-    document.addEventListener('change', function (e) {
-        var input = e.target;
-        if (!input.classList || !input.classList.contains('mf-input')) return;
-        var box = input.closest('[data-mf]');
+    // True when the file matches the input's accept list (e.g. ".pdf,image/*").
+    function accepted(input, file) {
+        var rules = (input.getAttribute('accept') || '').split(',').map(function (r) { return r.trim().toLowerCase(); }).filter(Boolean);
+        if (!rules.length) return true;
+        var name = file.name.toLowerCase(), type = (file.type || '').toLowerCase();
+        return rules.some(function (r) {
+            if (r.charAt(0) === '.') return name.slice(-r.length) === r;
+            if (r.slice(-2) === '/*') return type.indexOf(r.slice(0, -1)) === 0;
+            return type === r;
+        });
+    }
+
+    // Adds picked or dropped files to the box, within its limit and accept list.
+    function addFiles(box, files) {
+        var input = box.querySelector('.mf-input');
         var max = parseInt(box.getAttribute('data-max'), 10) || 5;
         var store = storeFor(input);
-        var skipped = 0;
-        Array.prototype.forEach.call(input.files, function (file) {
+        var skipped = 0, wrongType = 0;
+        Array.prototype.forEach.call(files, function (file) {
+            if (!accepted(input, file)) { wrongType++; return; }
             if (kept(box) + store.files.length >= max) { skipped++; return; }
             store.items.add(file);
         });
         input.files = store.files;
-        setMessage(box, skipped ? 'You can attach up to ' + max + ' files. ' + skipped + ' not added.' : '');
+        var msg = [];
+        if (skipped) msg.push('You can attach up to ' + max + ' files. ' + skipped + ' not added.');
+        if (wrongType) msg.push(wrongType + ' file(s) not added: this type is not allowed here.');
+        setMessage(box, msg.join(' '));
         render(box);
+    }
+
+    document.addEventListener('change', function (e) {
+        var input = e.target;
+        if (!input.classList || !input.classList.contains('mf-input')) return;
+        addFiles(input.closest('[data-mf]'), input.files);
+    });
+
+    // Drag and drop: drop files on any picker to attach them without the file window.
+    function boxFromEvent(e) {
+        var box = e.target.closest ? e.target.closest('[data-mf]') : null;
+        if (!box || box.closest('.ai-chat')) return null;
+        var input = box.querySelector('.mf-input');
+        return input && !input.disabled ? box : null;
+    }
+    function hasFiles(e) {
+        return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0;
+    }
+    ['dragenter', 'dragover'].forEach(function (type) {
+        document.addEventListener(type, function (e) {
+            var box = boxFromEvent(e);
+            if (!box || !hasFiles(e)) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'copy';
+            box.classList.add('mf-drag');
+        });
+    });
+    document.addEventListener('dragleave', function (e) {
+        var box = boxFromEvent(e);
+        if (box && !box.contains(e.relatedTarget)) box.classList.remove('mf-drag');
+    });
+    document.addEventListener('drop', function (e) {
+        var box = boxFromEvent(e);
+        if (!box || !hasFiles(e)) return;
+        e.preventDefault();
+        box.classList.remove('mf-drag');
+        addFiles(box, e.dataTransfer.files);
     });
 
     // Modals reuse one picker: load the saved files of the record being opened.
